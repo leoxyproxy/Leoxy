@@ -4,6 +4,7 @@
 .opencode
 .gemini
 .gocache
+.qiu
 baseline/
 dist
 node_modules
