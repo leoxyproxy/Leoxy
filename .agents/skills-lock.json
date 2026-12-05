@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     "code-reviewer": {
       "source": "elrefai99/use",
@@ -18,6 +18,13 @@
       "sourceType": "github",
       "skillPath": "skills/multi-tenant/SKILL.md",
       "computedHash": "5e66c24337a9eb38fb8f40d84ac62edd831b6f728a6d3b3ed33f0f9d93f6b866"
+    },
+    "qiu": {
+      "commit": "13eeccd884925c8f8f939479a02c5ba4f8f33250",
+      "computedHash": "3cd9fb36cdaa4e5c0e8233af65657e3773dd7f3a371c2fbc0de2aa785c17fa93",
+      "skillPath": "skills/qiu/SKILL.md",
+      "source": "elrefai99/skills",
+      "sourceType": "github"
     }
   }
 }
