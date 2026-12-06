@@ -91,7 +91,9 @@ var restartCmd = &cobra.Command{
 		}
 		_ = os.Remove(pidPath)
 
-		fmt.Fprintf(logFile, "\n--- restart %s ---\n", time.Now().Format(time.RFC3339))
+		if _, err := fmt.Fprintf(logFile, "\n--- restart %s ---\n", time.Now().Format(time.RFC3339)); err != nil {
+			return fmt.Errorf("write restart log header: %w", err)
+		}
 
 		process := exec.Command(executable, runArgs...)
 		process.Stdout = logFile
@@ -134,7 +136,7 @@ func resolveExecutable() (string, error) {
 		exe = resolved
 	}
 	if _, err := os.Stat(exe); err != nil {
-		return "", fmt.Errorf("Leoxy executable not accessible at %s: %w", exe, err)
+		return "", fmt.Errorf("leoxy executable not accessible at %s: %w", exe, err)
 	}
 	return exe, nil
 }
