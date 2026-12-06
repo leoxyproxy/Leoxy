@@ -1,75 +1,75 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	platform "github.com/elrefai99/Leoxy/app/internal/core"
 
 	"github.com/spf13/cobra"
 )
 
+const (
+	logPath      = "leoxy/log/leoxy.log"
+	startupGrace = 2 * time.Second
+)
+
 var restartCmd = &cobra.Command{
 	Use:     "restart",
-	Short:   "ReStart the server in the background",
-	Long:    "ReStart Leoxy in the background. Server output is appended to leoxy/log/leoxy.log, and the process ID is stored under leoxy/keys/.",
+	Short:   "Restart the server in the background",
+	Long:    "Restart Leoxy in the background. Server output is appended to leoxy/log/leoxy.log, and the process ID is stored under leoxy/keys/.",
 	Example: "  leoxy restart",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		data, err := os.ReadFile(pidFile)
+		pidPath, err := filepath.Abs(pidFile)
 		if err != nil {
-			return fmt.Errorf("read PID file: %w", err)
+			return fmt.Errorf("resolve PID file path: %w", err)
 		}
-
-		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		logAbs, err := filepath.Abs(logPath)
 		if err != nil {
-			return fmt.Errorf("invalid PID file")
+			return fmt.Errorf("resolve log path: %w", err)
 		}
-		if pid <= 1 || pid == os.Getpid() {
-			return fmt.Errorf("invalid PID file")
-		}
-
-		if !platform.ProcessRunning(pid) || !platform.ProcessMatches(pid, "leoxy") {
-			_ = os.Remove(pidFile)
-			return fmt.Errorf("server is not running")
-		}
-
-		if err := platform.RequestStop(pid); err != nil {
-			if forceErr := platform.ForceStop(pid); forceErr != nil {
-				_ = os.Remove(pidFile)
-				return fmt.Errorf("could not stop server with PID %d: %w", pid, forceErr)
-			}
-		}
-		if !platform.WaitStopped(pid, stopTimeout) {
-			if !platform.ProcessMatches(pid, "leoxy") {
-				_ = os.Remove(pidFile)
-				return fmt.Errorf("process with PID %d no longer matches Leoxy", pid)
-			}
-			if err := platform.ForceStop(pid); err != nil {
-				_ = os.Remove(pidFile)
-				return fmt.Errorf("could not stop server with PID %d: %w", pid, err)
-			}
-		}
-
-		_ = os.Remove(pidFile)
-
-		executable, err := os.Executable()
+		executable, err := resolveExecutable()
 		if err != nil {
-			return fmt.Errorf("locate Leoxy executable: %w", err)
+			return err
 		}
 
 		runArgs := []string{"run"}
 		if configFile != "" {
-			runArgs = append(runArgs, "--config", configFile)
+			abs, err := filepath.Abs(configFile)
+			if err != nil {
+				return fmt.Errorf("resolve config path: %w", err)
+			}
+			runArgs = append(runArgs, "--config", abs)
 		}
 		if dataDir != "" {
-			runArgs = append(runArgs, "--data-dir", dataDir)
+			abs, err := filepath.Abs(dataDir)
+			if err != nil {
+				return fmt.Errorf("resolve data dir: %w", err)
+			}
+			runArgs = append(runArgs, "--data-dir", abs)
 		}
-		process := exec.Command(executable, runArgs...)
 
-		logFile, err := os.OpenFile("leoxy/log/leoxy.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		for _, dir := range []string{filepath.Dir(pidPath), filepath.Dir(logAbs)} {
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				return fmt.Errorf("create directory %s: %w", dir, err)
+			}
+		}
+
+		release, err := acquireLock(pidPath + ".lock")
+		if err != nil {
+			return err
+		}
+		defer release()
+
+		logFile, err := os.OpenFile(logAbs, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 		if err != nil {
 			return fmt.Errorf("open Leoxy log file: %w", err)
 		}
@@ -79,6 +79,21 @@ var restartCmd = &cobra.Command{
 			}
 		}()
 
+		// Do not let Ctrl+C / SIGTERM leave us between stop and start.
+		signal.Ignore(os.Interrupt, syscall.SIGTERM)
+		defer signal.Reset(os.Interrupt, syscall.SIGTERM)
+
+		if pid, running := currentServer(pidPath); running {
+			if err := stopServer(pid); err != nil {
+				// PID file intentionally kept: the process may still be alive.
+				return err
+			}
+		}
+		_ = os.Remove(pidPath)
+
+		fmt.Fprintf(logFile, "\n--- restart %s ---\n", time.Now().Format(time.RFC3339))
+
+		process := exec.Command(executable, runArgs...)
 		process.Stdout = logFile
 		process.Stderr = logFile
 		detach(process)
@@ -87,13 +102,119 @@ var restartCmd = &cobra.Command{
 			return fmt.Errorf("start Leoxy process: %w", err)
 		}
 
-		if err := os.WriteFile(pidFile, []byte(strconv.Itoa(process.Process.Pid)), 0600); err != nil {
+		if err := writePIDAtomic(pidPath, process.Process.Pid); err != nil {
 			_ = process.Process.Kill()
 			return fmt.Errorf("write PID file: %w", err)
 		}
-		_ = process.Process.Release()
 
-		fmt.Println("Leoxy started proxy")
+		exited := make(chan error, 1)
+		go func() { exited <- process.Wait() }()
+
+		select {
+		case werr := <-exited:
+			_ = os.Remove(pidPath)
+			return fmt.Errorf("leoxy exited during startup (%v), see %s", werr, logAbs)
+		case <-time.After(startupGrace):
+		}
+
+		fmt.Printf("Leoxy restarted (PID %d)\n", process.Process.Pid)
 		return nil
 	},
+}
+
+// resolveExecutable returns a usable binary path and fails early if it is gone
+// (e.g. replaced mid-deploy; Linux reports "<path> (deleted)").
+func resolveExecutable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("locate Leoxy executable: %w", err)
+	}
+	exe = strings.TrimSuffix(exe, " (deleted)")
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	if _, err := os.Stat(exe); err != nil {
+		return "", fmt.Errorf("Leoxy executable not accessible at %s: %w", exe, err)
+	}
+	return exe, nil
+}
+
+// currentServer returns the tracked PID only if it is alive and is Leoxy.
+// Stale, corrupt or foreign PID files are cleaned up and reported as "not running".
+func currentServer(pidPath string) (int, bool) {
+	data, err := os.ReadFile(pidPath)
+	if err != nil {
+		return 0, false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 1 || pid == os.Getpid() {
+		fmt.Fprintln(os.Stderr, "warning: invalid PID file, ignoring")
+		_ = os.Remove(pidPath)
+		return 0, false
+	}
+	if !platform.ProcessRunning(pid) || !platform.ProcessMatches(pid, "leoxy") {
+		_ = os.Remove(pidPath)
+		return 0, false
+	}
+	return pid, true
+}
+
+// stopServer returns nil only once the process is confirmed gone.
+func stopServer(pid int) error {
+	if err := platform.RequestStop(pid); err != nil {
+		if !platform.ProcessRunning(pid) {
+			return nil // already exited (ESRCH-equivalent)
+		}
+		// Graceful signalling unavailable (e.g. Windows): escalate.
+		return forceAndConfirm(pid)
+	}
+
+	if platform.WaitStopped(pid, stopTimeout) {
+		return nil
+	}
+	// PID may have been recycled while we waited: the original Leoxy is gone.
+	if !platform.ProcessMatches(pid, "leoxy") {
+		return nil
+	}
+	return forceAndConfirm(pid)
+}
+
+func forceAndConfirm(pid int) error {
+	if err := platform.ForceStop(pid); err != nil && platform.ProcessRunning(pid) {
+		return fmt.Errorf("could not stop server with PID %d: %w", pid, err)
+	}
+	if !platform.WaitStopped(pid, stopTimeout) {
+		return fmt.Errorf("server with PID %d did not exit after force stop", pid)
+	}
+	return nil
+}
+
+// acquireLock uses O_EXCL creation (portable, unlike flock) with stale-holder detection.
+func acquireLock(path string) (func(), error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err == nil {
+			_, _ = fmt.Fprint(f, os.Getpid())
+			_ = f.Close()
+			return func() { _ = os.Remove(path) }, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("create lock file: %w", err)
+		}
+		data, _ := os.ReadFile(path)
+		holder, _ := strconv.Atoi(strings.TrimSpace(string(data)))
+		if holder > 0 && platform.ProcessRunning(holder) {
+			return nil, fmt.Errorf("another leoxy start/stop/restart is in progress (PID %d)", holder)
+		}
+		_ = os.Remove(path) // holder died without cleaning up
+	}
+	return nil, fmt.Errorf("could not acquire lock %s", path)
+}
+
+func writePIDAtomic(path string, pid int) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strconv.Itoa(pid)), 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
