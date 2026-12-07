@@ -3,6 +3,7 @@ package benchmark
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -23,6 +24,7 @@ type runReport struct {
 	ResponseMBPerSecond float64        `json:"response_mb_per_second"`
 	StatusCodes         map[int]uint64 `json:"status_codes"`
 	Latency             *latencyReport `json:"latency,omitempty"`
+	Distribution        []latencyPoint `json:"latency_distribution,omitempty"`
 	ClientMemory        memoryReport   `json:"client_memory"`
 	HeapProfile         string         `json:"heap_profile,omitempty"`
 }
@@ -34,10 +36,31 @@ type latencyReport struct {
 	Max time.Duration `json:"max_ns"`
 }
 
+type latencyPoint struct {
+	Percentile float64       `json:"percentile"`
+	Latency    time.Duration `json:"latency_ns"`
+}
+
 type memoryReport struct {
 	HeapInUseBytes      uint64 `json:"heap_in_use_bytes"`
 	TotalAllocatedBytes uint64 `json:"total_allocated_bytes"`
 	MallocAllocations   uint64 `json:"malloc_allocations"`
+}
+
+func reportTarget(target string) string {
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return target
+	}
+	if parsed.User != nil {
+		parsed.User = url.User("REDACTED")
+	}
+	query := parsed.Query()
+	for key := range query {
+		query.Set(key, "REDACTED")
+	}
+	parsed.RawQuery = query.Encode()
+	return parsed.String()
 }
 
 func saveRunReport(report runReport) error {
@@ -71,6 +94,10 @@ func formatRunReport(report runReport) string {
 	}
 	if report.Latency != nil {
 		text += fmt.Sprintf("\n## Latency\n\n- p50: %s\n- p95: %s\n- p99: %s\n- max: %s\n", report.Latency.P50, report.Latency.P95, report.Latency.P99, report.Latency.Max)
+		text += "\n## Latency distribution\n\n| Percentile | Latency |\n|---:|---:|\n"
+		for _, point := range report.Distribution {
+			text += fmt.Sprintf("| %.2f%% | %s |\n", point.Percentile, point.Latency)
+		}
 	}
 	text += fmt.Sprintf("\n## Client memory\n\n- Heap in use: %.2f MiB\n- Total allocated: %.2f MiB\n- Malloc allocations: %d\n", float64(report.ClientMemory.HeapInUseBytes)/1024/1024, float64(report.ClientMemory.TotalAllocatedBytes)/1024/1024, report.ClientMemory.MallocAllocations)
 	if report.HeapProfile != "" {

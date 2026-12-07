@@ -154,7 +154,7 @@ func Run() int {
 	}
 
 	report := runReport{
-		StartedAt: start.UTC(), Target: cfg.target, Method: cfg.method,
+		StartedAt: start.UTC(), Target: reportTarget(cfg.target), Method: cfg.method,
 		Duration: elapsed, Concurrency: *concurrency, RequestLimit: *requestLimit,
 		TotalRequests: total, Accepted: okCount, Rejected: failed,
 		RequestsPerSecond:   float64(okCount) / elapsed.Seconds(),
@@ -171,6 +171,9 @@ func Run() int {
 			P50: percentile(latencies, 50), P95: percentile(latencies, 95),
 			P99: percentile(latencies, 99), Max: latencies[len(latencies)-1],
 		}
+		for _, p := range []float64{10, 25, 50, 75, 90, 95, 99, 99.9, 99.99} {
+			report.Distribution = append(report.Distribution, latencyPoint{Percentile: p, Latency: percentile(latencies, p)})
+		}
 	}
 
 	fmt.Println("\n========== Client Memory ==========")
@@ -184,17 +187,23 @@ func Run() int {
 		code = 1
 	}
 
+	var profileErr error
 	if *pprofURL != "" {
 		if err := fs.SaveHeapProf(client, *pprofURL, *profileOut); err != nil {
 			fmt.Fprintf(os.Stderr, "Heap profile failed: %v\n", err)
-			return 1
+			profileErr = err
+		} else {
+			fmt.Printf("\nLeoxy heap profile saved %s\n", *profileOut)
+			fmt.Printf("Analyze with: go tool pprof -top %s\n", *profileOut)
+			report.HeapProfile = *profileOut
 		}
-		fmt.Printf("\nLeoxy heap profile saved %s\n", *profileOut)
-		fmt.Printf("Analyze with: go tool pprof -top %s\n", *profileOut)
-		report.HeapProfile = *profileOut
 	}
 	if err := saveRunReport(report); err != nil {
 		fmt.Fprintf(os.Stderr, "Benchmark report failed: %v\n", err)
+		return 1
+	}
+	fmt.Println("\nBenchmark report saved under docs/bench")
+	if profileErr != nil {
 		return 1
 	}
 
