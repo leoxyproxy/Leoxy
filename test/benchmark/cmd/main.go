@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"runtime"
@@ -137,8 +138,8 @@ func worker(ctx context.Context, client *http.Client, cfg config, attempts *atom
 }
 
 // percentile returns the nearest-rank latency for the requested percentage.
-func percentile(values []time.Duration, p int) time.Duration {
-	index := (len(values)*p+99)/100 - 1
+func percentile(values []time.Duration, p float64) time.Duration {
+	index := int(math.Ceil(float64(len(values))*p/100)) - 1
 	if index < 0 {
 		index = 0
 	}
@@ -146,6 +147,39 @@ func percentile(values []time.Duration, p int) time.Duration {
 		index = len(values) - 1
 	}
 	return values[index]
+}
+
+func printLatencyHistogram(values []time.Duration) {
+	const buckets = 11
+	counts := make([]int, buckets)
+	min := values[0]
+	max := values[len(values)-1]
+	span := max - min
+	for _, value := range values {
+		index := 0
+		if span > 0 {
+			index = int(float64(value-min) / float64(span) * buckets)
+			if index >= buckets {
+				index = buckets - 1
+			}
+		}
+		counts[index]++
+	}
+	maxCount := 0
+	for _, count := range counts {
+		if count > maxCount {
+			maxCount = count
+		}
+	}
+	fmt.Println("\nResponse time histogram:")
+	for i, count := range counts {
+		label := min
+		if buckets > 1 {
+			label += time.Duration(float64(span) * float64(i) / (buckets - 1))
+		}
+		bar := int(math.Round(float64(count) * 32 / float64(maxCount)))
+		fmt.Printf("  %7.3f ms [%d] %s\n", float64(label)/float64(time.Millisecond), count, strings.Repeat("■", bar))
+	}
 }
 
 // run parses options, executes concurrent requests, and prints benchmark results.
@@ -271,6 +305,11 @@ func run() int {
 	}
 
 	if len(latencies) > 0 {
+		printLatencyHistogram(latencies)
+		fmt.Println("\nResponse time distribution:")
+		for _, p := range []float64{10, 25, 50, 75, 90, 95, 99, 99.9, 99.99} {
+			fmt.Printf("  %5.2f%% in %.4f ms\n", p, float64(percentile(latencies, p))/float64(time.Millisecond))
+		}
 		fmt.Println("\nLatency:")
 		fmt.Printf("  p50: %s\n", percentile(latencies, 50))
 		fmt.Printf("  p95: %s\n", percentile(latencies, 95))
