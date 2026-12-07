@@ -153,6 +153,26 @@ func Run() int {
 		fmt.Printf("  max: %s\n", latencies[len(latencies)-1])
 	}
 
+	report := runReport{
+		StartedAt: start.UTC(), Target: cfg.target, Method: cfg.method,
+		Duration: elapsed, Concurrency: *concurrency, RequestLimit: *requestLimit,
+		TotalRequests: total, Accepted: okCount, Rejected: failed,
+		RequestsPerSecond:   float64(okCount) / elapsed.Seconds(),
+		ResponseMBPerSecond: float64(totalBytes) / elapsed.Seconds() / 1e6,
+		StatusCodes:         statuses,
+		ClientMemory: memoryReport{
+			HeapInUseBytes:      memAfter.HeapInuse,
+			TotalAllocatedBytes: memAfter.TotalAlloc - memBefore.TotalAlloc,
+			MallocAllocations:   memAfter.Mallocs - memBefore.Mallocs,
+		},
+	}
+	if len(latencies) > 0 {
+		report.Latency = &latencyReport{
+			P50: percentile(latencies, 50), P95: percentile(latencies, 95),
+			P99: percentile(latencies, 99), Max: latencies[len(latencies)-1],
+		}
+	}
+
 	fmt.Println("\n========== Client Memory ==========")
 	fmt.Printf("Heap in use: %.2f MiB\n", float64(memAfter.HeapInuse)/1024/1024)
 	fmt.Printf("Total allocated: %.2f MiB\n", float64(memAfter.TotalAlloc-memBefore.TotalAlloc)/1024/1024)
@@ -171,6 +191,11 @@ func Run() int {
 		}
 		fmt.Printf("\nLeoxy heap profile saved %s\n", *profileOut)
 		fmt.Printf("Analyze with: go tool pprof -top %s\n", *profileOut)
+		report.HeapProfile = *profileOut
+	}
+	if err := saveRunReport(report); err != nil {
+		fmt.Fprintf(os.Stderr, "Benchmark report failed: %v\n", err)
+		return 1
 	}
 
 	return code
