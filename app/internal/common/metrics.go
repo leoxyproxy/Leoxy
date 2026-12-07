@@ -26,9 +26,8 @@ type statusMetricSnapshot struct {
 }
 
 type Metrics struct {
-	mutex       sync.RWMutex
-	requests    map[requestMetricKey]*atomic.Uint64
-	status      map[int]*atomic.Uint64
+	requests    sync.Map
+	status      sync.Map
 	requestTime atomic.Int64
 	memoryBytes atomic.Uint64
 }
@@ -38,10 +37,7 @@ func (metrics *Metrics) SetMemory(value uint64) {
 }
 
 func NewMetrics() *Metrics {
-	return &Metrics{
-		requests: make(map[requestMetricKey]*atomic.Uint64),
-		status:   make(map[int]*atomic.Uint64),
-	}
+	return &Metrics{}
 }
 
 func (metrics *Metrics) Middleware(next http.Handler) http.Handler {
@@ -72,48 +68,38 @@ func (metrics *Metrics) MiddlewareWithRoute(next http.Handler, routeFor func(*ht
 }
 
 func (metrics *Metrics) counters(key requestMetricKey, status int) (*atomic.Uint64, *atomic.Uint64) {
-	metrics.mutex.RLock()
-	requests := metrics.requests[key]
-	statuses := metrics.status[status]
-	metrics.mutex.RUnlock()
-	if requests != nil && statuses != nil {
-		return requests, statuses
+	var requests *atomic.Uint64
+	if counter, ok := metrics.requests.Load(key); ok {
+		requests = counter.(*atomic.Uint64)
+	} else {
+		storedKey := requestMetricKey{method: strings.Clone(key.method), route: strings.Clone(key.route)}
+		counter, _ := metrics.requests.LoadOrStore(storedKey, new(atomic.Uint64))
+		requests = counter.(*atomic.Uint64)
 	}
 
-	metrics.mutex.Lock()
-	if requests == nil {
-		requests = metrics.requests[key]
-		if requests == nil {
-			key.method = strings.Clone(key.method)
-			key.route = strings.Clone(key.route)
-			requests = new(atomic.Uint64)
-			metrics.requests[key] = requests
-		}
+	var statuses *atomic.Uint64
+	if counter, ok := metrics.status.Load(status); ok {
+		statuses = counter.(*atomic.Uint64)
+	} else {
+		counter, _ := metrics.status.LoadOrStore(status, new(atomic.Uint64))
+		statuses = counter.(*atomic.Uint64)
 	}
-	if statuses == nil {
-		statuses = metrics.status[status]
-		if statuses == nil {
-			statuses = new(atomic.Uint64)
-			metrics.status[status] = statuses
-		}
-	}
-	metrics.mutex.Unlock()
 	return requests, statuses
 }
 
 func (metrics *Metrics) Handler(w http.ResponseWriter, r *http.Request) {
-	metrics.mutex.RLock()
-	requests := make([]requestMetricSnapshot, 0, len(metrics.requests))
-	for key, counter := range metrics.requests {
-		requests = append(requests, requestMetricSnapshot{key: key, count: counter.Load()})
-	}
-	statuses := make([]statusMetricSnapshot, 0, len(metrics.status))
-	for status, counter := range metrics.status {
-		statuses = append(statuses, statusMetricSnapshot{status: status, count: counter.Load()})
-	}
+	requests := make([]requestMetricSnapshot, 0)
+	metrics.requests.Range(func(key, value any) bool {
+		requests = append(requests, requestMetricSnapshot{key: key.(requestMetricKey), count: value.(*atomic.Uint64).Load()})
+		return true
+	})
+	statuses := make([]statusMetricSnapshot, 0)
+	metrics.status.Range(func(status, value any) bool {
+		statuses = append(statuses, statusMetricSnapshot{status: status.(int), count: value.(*atomic.Uint64).Load()})
+		return true
+	})
 	requestTime := metrics.requestTime.Load()
 	memoryBytes := metrics.memoryBytes.Load()
-	metrics.mutex.RUnlock()
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	if _, err := fmt.Fprintln(w, "# TYPE leoxy_requests_total counter"); err != nil {
