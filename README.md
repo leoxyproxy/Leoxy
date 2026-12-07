@@ -1,6 +1,6 @@
 <div align="center">
 
-  <img src="./docs/_static/leoxy.png" width="96" alt="Leoxy logo" />
+<img  src="./docs/_static/leoxy.png" width="96"  alt="Leoxy logo"  style="border-radius: 20%;"/>
 
   <h1>Leoxy</h1>
 
