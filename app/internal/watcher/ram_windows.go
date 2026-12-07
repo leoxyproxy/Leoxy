@@ -8,6 +8,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+var (
+	kernel32             = windows.NewLazySystemDLL("kernel32.dll")
+	globalMemoryStatusEx = kernel32.NewProc("GlobalMemoryStatusEx")
+)
+
 type memoryStatusEx struct {
 	Length               uint32
 	MemoryLoad           uint32
@@ -22,8 +27,7 @@ type memoryStatusEx struct {
 
 func totalRAMBytes() uint64 {
 	status := memoryStatusEx{Length: uint32(unsafe.Sizeof(memoryStatusEx{}))}
-	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
-	result, _, _ := proc.Call(uintptr(unsafe.Pointer(&status)))
+	result, _, _ := globalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&status)))
 	if result == 0 {
 		return 0
 	}

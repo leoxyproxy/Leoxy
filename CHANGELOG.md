@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.16.0] - 2026-12-07
+
+### Added
+- add profiling analysis guidance
+
+### Changed
+- increase global rate limit and burst settings
+- improve request logging with buffered writes and concurrency handling
+- optimize request and status tracking, response writer reuse, and memory status retrieval
+- update Docker images and startup scripts to use slim Debian, Node.js 26, and Bun
+- improve restart command PID handling and logging
+
+### Fixed
+- improve load-balanced target selection for even distribution
+- update documentation paths, configuration references, and repository links
+
 ## [1.15.2] - 2026-11-24
 
 ### Fixed
