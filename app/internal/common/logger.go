@@ -26,6 +26,21 @@ type statusWriter struct {
 	status int
 }
 
+var statusWriters = sync.Pool{New: func() any { return new(statusWriter) }}
+
+func acquireStatusWriter(w http.ResponseWriter) *statusWriter {
+	writer := statusWriters.Get().(*statusWriter)
+	writer.ResponseWriter = w
+	writer.status = 0
+	return writer
+}
+
+func releaseStatusWriter(writer *statusWriter) {
+	writer.ResponseWriter = nil
+	writer.status = 0
+	statusWriters.Put(writer)
+}
+
 func (w *statusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
@@ -149,7 +164,8 @@ func (h *requestLoggerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	r.Header.Set("X-Request-ID", requestID)
 	w.Header().Set("X-Request-ID", requestID)
 	start := time.Now()
-	writer := &statusWriter{ResponseWriter: w}
+	writer := acquireStatusWriter(w)
+	defer releaseStatusWriter(writer)
 
 	h.next.ServeHTTP(writer, r)
 
