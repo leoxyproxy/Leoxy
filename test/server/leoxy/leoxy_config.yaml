@@ -16,8 +16,8 @@ server:
 
   # Set test limits and trusted network policy.
   security:
-    global_rate_limit: 1000
-    global_rate_burst: 1000
+    global_rate_limit: 10000
+    global_rate_burst: 10000
     max_body: 10
     max_conns_per_ip: 1
     require_mtls: false
