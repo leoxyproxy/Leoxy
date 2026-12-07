@@ -1,13 +1,13 @@
 # Benchmarking Leoxy
 
-The standalone benchmark client in `test/benchmark` sends HTTP requests to a running Leoxy endpoint. It reports response status counts, accepted and rejected requests, request throughput, response throughput, latency percentiles, and memory allocation statistics for the benchmark process. It does not measure Leoxy's memory directly.
+The standalone benchmark client in `benchmark` sends HTTP requests to a running Leoxy endpoint. It reports response status counts, accepted and rejected requests, request throughput, response throughput, latency percentiles, and memory allocation statistics for the benchmark process. It does not measure Leoxy's memory directly.
 
 ## Build and run
 
 Run from the repository root:
 
 ```sh
-go run ./test/benchmark/cmd \
+go run ./benchmark/cmd \
   -url http://localhost:80/api \
   -duration 30s \
   -concurrency 100
@@ -16,7 +16,7 @@ go run ./test/benchmark/cmd \
 The benchmark module can also be built separately:
 
 ```sh
-cd test/benchmark
+cd benchmark
 go build -o bench ./cmd
 ./bench -url http://localhost:80/api -duration 30s -concurrency 100
 ```
@@ -43,7 +43,7 @@ go build -o bench ./cmd
 Example with a POST request, authentication header, fixed request count, and profile download:
 
 ```sh
-go run ./test/benchmark/cmd \
+go run ./benchmark/cmd \
   -url http://localhost:80/api/items \
   -method POST \
   -body '{"name":"sample"}' \
