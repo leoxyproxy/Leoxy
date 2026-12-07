@@ -1,0 +1,65 @@
+{
+  "started_at": "2026-12-07T17:52:44.7790857Z",
+  "target": "http://localhost:8080/api/user/all",
+  "method": "GET",
+  "duration_ns": 60008708400,
+  "concurrency": 100,
+  "request_limit": 10000,
+  "total_requests": 6936,
+  "accepted": 6936,
+  "rejected": 0,
+  "requests_per_second": 115.58322425083223,
+  "response_mb_per_second": 0.04449954133657041,
+  "status_codes": {
+    "200": 6936
+  },
+  "latency": {
+    "p50_ns": 897695300,
+    "p95_ns": 1140671700,
+    "p99_ns": 2955746200,
+    "max_ns": 4828166200
+  },
+  "latency_distribution": [
+    {
+      "percentile": 10,
+      "latency_ns": 296832000
+    },
+    {
+      "percentile": 25,
+      "latency_ns": 787531900
+    },
+    {
+      "percentile": 50,
+      "latency_ns": 897695300
+    },
+    {
+      "percentile": 75,
+      "latency_ns": 955469000
+    },
+    {
+      "percentile": 90,
+      "latency_ns": 1018102600
+    },
+    {
+      "percentile": 95,
+      "latency_ns": 1140671700
+    },
+    {
+      "percentile": 99,
+      "latency_ns": 2955746200
+    },
+    {
+      "percentile": 99.9,
+      "latency_ns": 4029476300
+    },
+    {
+      "percentile": 99.99,
+      "latency_ns": 4828166200
+    }
+  ],
+  "client_memory": {
+    "heap_in_use_bytes": 4694016,
+    "total_allocated_bytes": 34935144,
+    "malloc_allocations": 456739
+  }
+}

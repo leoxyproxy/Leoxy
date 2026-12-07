@@ -1,0 +1,65 @@
+{
+  "started_at": "2026-12-07T17:50:58.8088137Z",
+  "target": "http://localhost/api/health",
+  "method": "GET",
+  "duration_ns": 9965588800,
+  "concurrency": 100,
+  "request_limit": 10000,
+  "total_requests": 10000,
+  "accepted": 10000,
+  "rejected": 0,
+  "requests_per_second": 1003.4530021949129,
+  "response_mb_per_second": 0.03813121408340669,
+  "status_codes": {
+    "200": 10000
+  },
+  "latency": {
+    "p50_ns": 91649200,
+    "p95_ns": 178743100,
+    "p99_ns": 271073500,
+    "max_ns": 500898200
+  },
+  "latency_distribution": [
+    {
+      "percentile": 10,
+      "latency_ns": 53896700
+    },
+    {
+      "percentile": 25,
+      "latency_ns": 70830300
+    },
+    {
+      "percentile": 50,
+      "latency_ns": 91649200
+    },
+    {
+      "percentile": 75,
+      "latency_ns": 116776800
+    },
+    {
+      "percentile": 90,
+      "latency_ns": 149550200
+    },
+    {
+      "percentile": 95,
+      "latency_ns": 178743100
+    },
+    {
+      "percentile": 99,
+      "latency_ns": 271073500
+    },
+    {
+      "percentile": 99.9,
+      "latency_ns": 429930700
+    },
+    {
+      "percentile": 99.99,
+      "latency_ns": 494809400
+    }
+  ],
+  "client_memory": {
+    "heap_in_use_bytes": 4923392,
+    "total_allocated_bytes": 50914456,
+    "malloc_allocations": 670418
+  }
+}
