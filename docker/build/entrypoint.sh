@@ -6,7 +6,7 @@ set -Eeuo pipefail
 export GOWORK=off
 
 # Verify, format-check, vet, and race-test each Go module.
-for module in app test/benchmark; do
+for module in app benchmark; do
     echo "==> $module"
     pushd "$module" >/dev/null
     go mod verify

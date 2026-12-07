@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: gomod
-    directory: /test/benchmark
+    directory: /benchmark
     schedule:
       interval: weekly
   - package-ecosystem: github-actions

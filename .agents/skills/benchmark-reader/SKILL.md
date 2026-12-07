@@ -3,7 +3,7 @@ name: benchmark-reader
 metadata:
   author: Mohamed
 description: >
-  Read and interpret output of the Leoxy benchmark client (test/benchmark/cmd).
+  Read and interpret output of the Leoxy benchmark client (benchmark/cmd).
   Validates the run, compares direct vs via-Leoxy and with vs without database
   runs, computes proxy overhead, detects saturation with Little's law, classifies
   the bottleneck, and returns a short verdict with next actions. Use when the user

@@ -1,11 +1,10 @@
-package main
+package benchmark
 
 import (
 	"bytes"
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"runtime"
@@ -19,137 +18,8 @@ import (
 	"github.com/elrefai99/Leoxy/tools/internal/fs"
 )
 
-// headerFlags accepts repeatable request header command-line arguments.
-type headerFlags []string
-
-func (h *headerFlags) String() string {
-	return strings.Join(*h, ", ")
-}
-
-func (h *headerFlags) Set(value string) error {
-	if !strings.Contains(value, ":") {
-		return fmt.Errorf("header %q must be in Key: Value form", value)
-	}
-	*h = append(*h, value)
-	return nil
-}
-
-// config stores the request options shared by benchmark workers.
-type config struct {
-	target  string
-	method  string
-	headers []string
-	payload []byte
-	chunked bool
-	limit   int64
-}
-
-// result collects one worker's status counts, latencies, and response bytes.
-type result struct {
-	latencies []time.Duration
-	statuses  map[int]uint64
-	bytes     uint64
-}
-
-// parseExpect converts a comma-separated list of accepted HTTP statuses.
-func parseExpect(value string) (map[int]bool, error) {
-	if strings.TrimSpace(value) == "" {
-		return nil, nil
-	}
-	expected := map[int]bool{}
-	for _, part := range strings.Split(value, ",") {
-		code, err := strconv.Atoi(strings.TrimSpace(part))
-		if err != nil {
-			return nil, fmt.Errorf("invalid status %q", part)
-		}
-		expected[code] = true
-	}
-	return expected, nil
-}
-
-// accepted applies explicit expected codes or defaults to 2xx and 3xx.
-func accepted(status int, expected map[int]bool) bool {
-	if expected != nil {
-		return expected[status]
-	}
-	return status >= 200 && status < 400
-}
-
-// newRequest builds one request, including optional chunking and custom headers.
-func newRequest(ctx context.Context, cfg config) (*http.Request, error) {
-	var body io.Reader
-	if len(cfg.payload) > 0 {
-		body = bytes.NewReader(cfg.payload)
-	}
-	req, err := http.NewRequestWithContext(ctx, cfg.method, cfg.target, body)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.chunked && len(cfg.payload) > 0 {
-		req.Body = io.NopCloser(bytes.NewReader(cfg.payload))
-		req.ContentLength = -1
-		req.GetBody = nil
-	}
-	for _, header := range cfg.headers {
-		key, value, _ := strings.Cut(header, ":")
-		key = strings.TrimSpace(key)
-		value = strings.TrimSpace(value)
-		if strings.EqualFold(key, "Host") {
-			req.Host = value
-			continue
-		}
-		req.Header.Add(key, value)
-	}
-	return req, nil
-}
-
-// worker sends requests until the shared context expires or the request limit is reached.
-func worker(ctx context.Context, client *http.Client, cfg config, attempts *atomic.Int64, out *result) {
-	for ctx.Err() == nil {
-		if cfg.limit > 0 && attempts.Add(1) > cfg.limit {
-			return
-		}
-		req, err := newRequest(ctx, cfg)
-		if err != nil {
-			out.statuses[0]++
-			return
-		}
-		start := time.Now()
-		resp, err := client.Do(req)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			out.statuses[0]++
-			out.latencies = append(out.latencies, time.Since(start))
-			continue
-		}
-		n, readErr := io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
-		out.latencies = append(out.latencies, time.Since(start))
-		if readErr != nil {
-			out.statuses[0]++
-			continue
-		}
-		out.statuses[resp.StatusCode]++
-		out.bytes += uint64(n)
-	}
-}
-
-// percentile returns the nearest-rank latency for the requested percentage.
-func percentile(values []time.Duration, p int) time.Duration {
-	index := (len(values)*p+99)/100 - 1
-	if index < 0 {
-		index = 0
-	}
-	if index >= len(values) {
-		index = len(values) - 1
-	}
-	return values[index]
-}
-
 // run parses options, executes concurrent requests, and prints benchmark results.
-func run() int {
+func Run() int {
 	var headers headerFlags
 	target := flag.String("url", "", "Leoxy URL")
 	method := flag.String("method", http.MethodGet, "HTTP method")
@@ -271,11 +141,39 @@ func run() int {
 	}
 
 	if len(latencies) > 0 {
+		printLatencyHistogram(latencies)
+		fmt.Println("\nResponse time distribution:")
+		for _, p := range []float64{10, 25, 50, 75, 90, 95, 99, 99.9, 99.99} {
+			fmt.Printf("  %5.2f%% in %.4f ms\n", p, float64(percentile(latencies, p))/float64(time.Millisecond))
+		}
 		fmt.Println("\nLatency:")
 		fmt.Printf("  p50: %s\n", percentile(latencies, 50))
 		fmt.Printf("  p95: %s\n", percentile(latencies, 95))
 		fmt.Printf("  p99: %s\n", percentile(latencies, 99))
 		fmt.Printf("  max: %s\n", latencies[len(latencies)-1])
+	}
+
+	report := runReport{
+		StartedAt: start.UTC(), Target: reportTarget(cfg.target), Method: cfg.method,
+		Duration: elapsed, Concurrency: *concurrency, RequestLimit: *requestLimit,
+		TotalRequests: total, Accepted: okCount, Rejected: failed,
+		RequestsPerSecond:   float64(okCount) / elapsed.Seconds(),
+		ResponseMBPerSecond: float64(totalBytes) / elapsed.Seconds() / 1e6,
+		StatusCodes:         statuses,
+		ClientMemory: memoryReport{
+			HeapInUseBytes:      memAfter.HeapInuse,
+			TotalAllocatedBytes: memAfter.TotalAlloc - memBefore.TotalAlloc,
+			MallocAllocations:   memAfter.Mallocs - memBefore.Mallocs,
+		},
+	}
+	if len(latencies) > 0 {
+		report.Latency = &latencyReport{
+			P50: percentile(latencies, 50), P95: percentile(latencies, 95),
+			P99: percentile(latencies, 99), Max: latencies[len(latencies)-1],
+		}
+		for _, p := range []float64{10, 25, 50, 75, 90, 95, 99, 99.9, 99.99} {
+			report.Distribution = append(report.Distribution, latencyPoint{Percentile: p, Latency: percentile(latencies, p)})
+		}
 	}
 
 	fmt.Println("\n========== Client Memory ==========")
@@ -289,18 +187,25 @@ func run() int {
 		code = 1
 	}
 
+	var profileErr error
 	if *pprofURL != "" {
 		if err := fs.SaveHeapProf(client, *pprofURL, *profileOut); err != nil {
 			fmt.Fprintf(os.Stderr, "Heap profile failed: %v\n", err)
-			return 1
+			profileErr = err
+		} else {
+			fmt.Printf("\nLeoxy heap profile saved %s\n", *profileOut)
+			fmt.Printf("Analyze with: go tool pprof -top %s\n", *profileOut)
+			report.HeapProfile = *profileOut
 		}
-		fmt.Printf("\nLeoxy heap profile saved %s\n", *profileOut)
-		fmt.Printf("Analyze with: go tool pprof -top %s\n", *profileOut)
+	}
+	if err := saveRunReport(report); err != nil {
+		fmt.Fprintf(os.Stderr, "Benchmark report failed: %v\n", err)
+		return 1
+	}
+	fmt.Println("\nBenchmark report saved under docs/bench")
+	if profileErr != nil {
+		return 1
 	}
 
 	return code
-}
-
-func main() {
-	os.Exit(run())
 }
