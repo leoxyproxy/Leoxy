@@ -45,7 +45,7 @@ LABEL org.opencontainers.image.title="leoxy" \
       org.opencontainers.image.version="${LEOXY_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
-      org.opencontainers.image.source="https://github.com/elrefai99/Leoxy" \
+      org.opencontainers.image.source="https://github.com/leoxyproxy/Leoxy" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 # Listen on all container interfaces and use HTTP port 80 by default.

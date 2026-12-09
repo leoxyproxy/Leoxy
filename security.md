@@ -8,7 +8,7 @@ Only the latest release receives security fixes.
 
 Do not open a public issue.
 
-Report privately through [GitHub security advisories](https://github.com/elrefai99/Leoxy/security/advisories/new).
+Report privately through [GitHub security advisories](https://github.com/leoxyproxy/Leoxy/security/advisories/new).
 If that is unavailable, email elrefai99@gmail.com.
 
 Include:
