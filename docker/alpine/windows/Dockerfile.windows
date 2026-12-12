@@ -1,7 +1,7 @@
 # escape=`
 # Use backticks for Dockerfile line continuations on Windows.
 # Select the Windows Go toolchain version.
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 # Compile on Windows Server Core LTSC 2022.
 FROM golang:${GO_VERSION}-windowsservercore-ltsc2022 AS builder
 

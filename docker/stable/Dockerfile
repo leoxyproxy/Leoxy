@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Enable modern Dockerfile features such as cache mounts.
 # Set the Go toolchain version used by the builder stage.
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 
 # Build on the host platform and cross-compile for the target platform.
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS builder
