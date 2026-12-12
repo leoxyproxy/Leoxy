@@ -1,10 +1,12 @@
 [package]
-name = "base"
+name = "leoxy-resource-test"
 version = "0.1.0"
-edition = "2024"
-
-[[bin]]
-name = "base"
-path = "main.rs"
+edition = "2021"
+description = "Standalone CPU and RAM test for the Leoxy proxy (starts Leoxy, loads it, measures it)"
 
 [dependencies]
+# Pinned: process API used in sampler.rs is the 0.30 API.
+sysinfo = "=0.30.13"
+
+[profile.release]
+opt-level = 3
