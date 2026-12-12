@@ -1,0 +1,45 @@
+# Leoxy tests: two independent tests, plus one command that runs both.
+# Add this line at the bottom of the repo's Makefile:
+#
+#     include Makefile.test
+#
+#   make test-python   network + requests test (Python only)
+#   make test-rust     CPU + RAM test (Rust only; it starts Leoxy and loads it by itself)
+#   make test-all      both, one after the other; fails if either fails
+#
+# Tunables, e.g.:  LOAD_SECONDS=30 MAX_RSS_MB=128 MAX_CPU=80 AUTH=1 make test-all
+
+PYTHON        ?= python3
+LOAD_SECONDS  ?= 10
+LOAD_WORKERS  ?= 32
+MAX_CPU       ?= 90
+MAX_IDLE_CPU  ?= 5
+MAX_RSS_MB    ?= 256
+MAX_GROWTH_MB ?= 64
+MIN_RPS       ?= 100
+RUST_DIR      := monitoring\base
+RUST_BIN      := $(RUST_DIR)/target/release/leoxy-resource-test$(EXT)
+AUTH_FLAG     := $(if $(AUTH),--auth,)
+
+PYTHON_RUN = $(PYTHON) mock/run.py --leoxy $(OUTPUT) \
+	--load-seconds $(LOAD_SECONDS) --load-workers $(LOAD_WORKERS) $(AUTH_FLAG)
+RUST_RUN = $(RUST_BIN) --leoxy $(OUTPUT) \
+	--load-seconds $(LOAD_SECONDS) --workers $(LOAD_WORKERS) \
+	--max-cpu $(MAX_CPU) --max-idle-cpu $(MAX_IDLE_CPU) \
+	--max-rss-mb $(MAX_RSS_MB) --max-growth-mb $(MAX_GROWTH_MB) --min-rps $(MIN_RPS)
+
+.PHONY: rust-build test-python test-rust test-all
+
+rust-build:
+	cargo build --release --manifest-path $(RUST_DIR)/Cargo.toml
+
+test-python: build
+	$(PYTHON_RUN)
+
+test-rust: build rust-build
+	$(RUST_RUN)
+
+test-all: build rust-build
+	@rc=0; $(PYTHON_RUN) || rc=1; $(RUST_RUN) || rc=1; \
+	if [ $$rc -eq 0 ]; then echo "\n*** ALL TESTS PASSED (Python network + Rust CPU/RAM) ***"; \
+	else echo "\n*** TESTS FAILED ***"; fi; exit $$rc
