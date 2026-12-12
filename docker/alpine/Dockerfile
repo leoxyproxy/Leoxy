@@ -1,5 +1,5 @@
 # Select the Go toolchain version used by the builder stage.
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 
 # Compile Leoxy in a dedicated builder stage.
 FROM golang:${GO_VERSION}-bookworm AS builder
