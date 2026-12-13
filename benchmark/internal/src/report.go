@@ -11,22 +11,23 @@ import (
 )
 
 type runReport struct {
-	StartedAt           time.Time      `json:"started_at"`
-	Target              string         `json:"target"`
-	Method              string         `json:"method"`
-	Duration            time.Duration  `json:"duration_ns"`
-	Concurrency         int            `json:"concurrency"`
-	RequestLimit        int            `json:"request_limit"`
-	TotalRequests       uint64         `json:"total_requests"`
-	Accepted            uint64         `json:"accepted"`
-	Rejected            uint64         `json:"rejected"`
-	RequestsPerSecond   float64        `json:"requests_per_second"`
-	ResponseMBPerSecond float64        `json:"response_mb_per_second"`
-	StatusCodes         map[int]uint64 `json:"status_codes"`
-	Latency             *latencyReport `json:"latency,omitempty"`
-	Distribution        []latencyPoint `json:"latency_distribution,omitempty"`
-	ClientMemory        memoryReport   `json:"client_memory"`
-	HeapProfile         string         `json:"heap_profile,omitempty"`
+	StartedAt           time.Time               `json:"started_at"`
+	Target              string                  `json:"target"`
+	Method              string                  `json:"method"`
+	Duration            time.Duration           `json:"duration_ns"`
+	Concurrency         int                     `json:"concurrency"`
+	RequestLimit        int                     `json:"request_limit"`
+	TotalRequests       uint64                  `json:"total_requests"`
+	Accepted            uint64                  `json:"accepted"`
+	Rejected            uint64                  `json:"rejected"`
+	RequestsPerSecond   float64                 `json:"requests_per_second"`
+	ResponseMBPerSecond float64                 `json:"response_mb_per_second"`
+	StatusCodes         map[int]uint64          `json:"status_codes"`
+	Latency             *latencyReport          `json:"latency,omitempty"`
+	Distribution        []latencyPoint          `json:"latency_distribution,omitempty"`
+	Histogram           []latencyHistogramPoint `json:"-"`
+	ClientMemory        memoryReport            `json:"client_memory"`
+	HeapProfile         string                  `json:"heap_profile,omitempty"`
 }
 
 type latencyReport struct {
@@ -39,6 +40,11 @@ type latencyReport struct {
 type latencyPoint struct {
 	Percentile float64       `json:"percentile"`
 	Latency    time.Duration `json:"latency_ns"`
+}
+
+type latencyHistogramPoint struct {
+	Latency time.Duration
+	Count   int
 }
 
 type memoryReport struct {
@@ -78,6 +84,21 @@ func saveRunReport(report runReport) error {
 	return os.WriteFile(base+".md", []byte(formatRunReport(report)), 0644)
 }
 
+// latencyChart draws p50, p95 and p99 as a Mermaid bar chart.
+func latencyChart(l *latencyReport) string {
+	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+	// Start the axis at zero so bar heights stay proportional.
+	top := max(ms(l.P99)*1.1, 1)
+	return fmt.Sprintf("\n```mermaid\n"+
+		"%%%%{init: {\"themeVariables\": {\"xyChart\": {\"plotColorPalette\": \"#0969da\"}}}}%%%%\n"+
+		"xychart-beta\n"+
+		"    title \"Latency percentiles\"\n"+
+		"    x-axis [p50, p95, p99]\n"+
+		"    y-axis \"Latency (ms)\" 0 --> %.2f\n"+
+		"    bar [%.2f, %.2f, %.2f]\n"+
+		"```\n", top, ms(l.P50), ms(l.P95), ms(l.P99))
+}
+
 func formatRunReport(report runReport) string {
 	text := fmt.Sprintf("# Benchmark result\n\n- Started: %s\n- Target: %s %s\n- Duration: %s\n- Concurrency: %d\n- Request limit: %d\n- Total requests: %d\n- Accepted: %d\n- Rejected: %d\n- Throughput: %.2f req/s\n- Response throughput: %.2f MB/s\n\n## Status codes\n\n", report.StartedAt.Format(time.RFC3339), report.Method, report.Target, report.Duration.Round(time.Millisecond), report.Concurrency, report.RequestLimit, report.TotalRequests, report.Accepted, report.Rejected, report.RequestsPerSecond, report.ResponseMBPerSecond)
 	codes := make([]int, 0, len(report.StatusCodes))
@@ -94,6 +115,9 @@ func formatRunReport(report runReport) string {
 	}
 	if report.Latency != nil {
 		text += fmt.Sprintf("\n## Latency\n\n- p50: %s\n- p95: %s\n- p99: %s\n- max: %s\n", report.Latency.P50, report.Latency.P95, report.Latency.P99, report.Latency.Max)
+		text += latencyChart(report.Latency)
+		text += "\n## Response time histogram\n\n```text" + formatLatencyHistogram(report.Histogram)
+		text += "```\n"
 		text += "\n## Latency distribution\n\n| Percentile | Latency |\n|---:|---:|\n"
 		for _, point := range report.Distribution {
 			text += fmt.Sprintf("| %.2f%% | %s |\n", point.Percentile, point.Latency)
