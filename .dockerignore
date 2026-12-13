@@ -28,3 +28,14 @@ cross-platform.md
 docs
 !docs/html
 benchmark
+e2e
+.bun-version
+.go-version
+AGENTS.md
+ecosystem.config.cjs
+opencode.json
+README.md
+AUTHORS
+CHANGELOG.md
+CODEOWNERS
+CONTRIBUTING.md

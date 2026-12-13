@@ -20,9 +20,9 @@ wait
 for i in "${!endpoints[@]}"; do
      read -r none wrong valid < "$TMP_DIR/$i"
      if [ "$none" = 401 ] && [ "$wrong" = 401 ] && [ "$valid" -lt 400 ]; then
-          check "${endpoints[$i]} none=$none wrong=$wrong valid=$valid" pass
+          pass "${endpoints[$i]} none=$none wrong=$wrong valid=$valid"
      else
-          check "${endpoints[$i]} none=$none wrong=$wrong valid=$valid" fail
+          fail "${endpoints[$i]} none=$none wrong=$wrong valid=$valid"
      fi
 done
 

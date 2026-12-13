@@ -15,13 +15,16 @@ endif
 
 OUTPUT := $(DIST)/leoxy-$(GOOS)-$(ARCH)$(EXT)
 
-.PHONY: build test run
+.PHONY: build test test-e2e run
 
 build:
 	go build -trimpath -o $(OUTPUT) ./app/cli
 
 test:
 	go test ./...
+
+test-e2e:
+	bash script/e2e/e2e.sh
 
 run:
 	go run ./app/cli

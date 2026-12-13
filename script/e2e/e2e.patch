@@ -1,0 +1,157 @@
+diff --git a/.github/workflows/e2e.yml b/.github/workflows/e2e.yml
+new file mode 100644
+index 0000000..5fba8f6
+--- /dev/null
++++ b/.github/workflows/e2e.yml
+@@ -0,0 +1,35 @@
++name: E2E
++
++on:
++  push:
++    branches:
++      - "**"
++
++  pull_request:
++    branches:
++      - "**"
++
++permissions:
++  contents: read
++
++jobs:
++  e2e:
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++
++    steps:
++      - name: Checkout
++        uses: actions/checkout@v7
++
++      - name: Set up Go
++        uses: actions/setup-go@v5
++        with:
++          go-version-file: app/go.mod
++          cache: true
++          cache-dependency-path: app/go.sum
++
++      - name: Allow binding port 80
++        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
++
++      - name: Run e2e tests
++        run: make test-e2e
+diff --git a/Makefile b/Makefile
+index f3e602b..6235b9e 100644
+--- a/Makefile
++++ b/Makefile
+@@ -15,7 +15,7 @@ endif
+ 
+ OUTPUT := $(DIST)/leoxy-$(GOOS)-$(ARCH)$(EXT)
+ 
+-.PHONY: build test run
++.PHONY: build test test-e2e run
+ 
+ build:
+ 	go build -trimpath -o $(OUTPUT) ./app/cli
+@@ -23,5 +23,8 @@ build:
+ test:
+ 	go test ./...
+ 
++test-e2e:
++	bash script/test/e2e.sh
++
+ run:
+ 	go run ./app/cli
+diff --git a/script/test/auth.sh b/script/test/auth.sh
+index b0d6cb2..8c42d6c 100644
+--- a/script/test/auth.sh
++++ b/script/test/auth.sh
+@@ -20,9 +20,9 @@ wait
+ for i in "${!endpoints[@]}"; do
+      read -r none wrong valid < "$TMP_DIR/$i"
+      if [ "$none" = 401 ] && [ "$wrong" = 401 ] && [ "$valid" -lt 400 ]; then
+-          check "${endpoints[$i]} none=$none wrong=$wrong valid=$valid" pass
++          pass "${endpoints[$i]} none=$none wrong=$wrong valid=$valid"
+      else
+-          check "${endpoints[$i]} none=$none wrong=$wrong valid=$valid" fail
++          fail "${endpoints[$i]} none=$none wrong=$wrong valid=$valid"
+      fi
+ done
+ 
+diff --git a/script/test/config.e2e.yaml b/script/test/config.e2e.yaml
+index 1aaae2b..21bdfab 100644
+--- a/script/test/config.e2e.yaml
++++ b/script/test/config.e2e.yaml
+@@ -10,7 +10,7 @@ upstream:
+     ip: true
+     servers:
+       - "http://127.0.0.1:9000"
+-      # - "http://127.0.0.1:9002"
++      - "http://127.0.0.1:9002"
+ 
+   - name: "Body"
+     path: /body
+@@ -31,6 +31,13 @@ upstream:
+       rate_limit: 30
+       rate_limit_burst: 5
+ 
++  - name: "LimitedC"
++    path: /limited-c
++    server_url: "http://127.0.0.1:9000"
++    security:
++      rate_limit: 30
++      rate_limit_burst: 5
++
+   - name: "Frontend"
+     path: /
+     server_url: "http://127.0.0.1:3000"
+diff --git a/script/test/e2e.sh b/script/test/e2e.sh
+index f0eb916..0ad8313 100644
+--- a/script/test/e2e.sh
++++ b/script/test/e2e.sh
+@@ -26,6 +26,20 @@ cp script/test/config.e2e.yaml "$WORK/leoxy/leoxy_config.yaml"
+ python3 script/test/upstream.sh &
+ PIDS+=("$!")
+ 
++ready=0
++for _ in $(seq 40); do
++     if kill -0 "${PIDS[0]}" 2>/dev/null && curl -s -o /dev/null http://127.0.0.1:3000/; then
++          ready=1
++          break
++     fi
++     sleep 0.5
++done
++
++if [ "$ready" -ne 1 ]; then
++     echo "Upstreams did not become ready"
++     exit 1
++fi
++
+ ( cd "$WORK" && exec env API_KEYS="$KEY" ./leoxy-bin run ) &
+ PIDS+=("$!")
+ 
+@@ -53,6 +67,7 @@ TCP_ADDR=127.0.0.1:7001 TCP_ECHO=1 \
+ UDP_ADDR=127.0.0.1:7002 \
+ N=100 C=20 \
+ bash script/test/run-all.sh
++suite=$?
+ 
+ kill "${PIDS[1]}" 2>/dev/null || true
+ wait "${PIDS[1]}" 2>/dev/null || true
+@@ -90,3 +105,4 @@ if [ "$(cat "$WORK/slow-response")" != "ok:backend-3000" ]; then
+ fi
+ 
+ echo "PASS  held request completes across stop"
++exit "$suite"
+diff --git a/script/test/upstream.sh b/script/test/upstream.sh
+index 797b059..53a2de1 100644
+--- a/script/test/upstream.sh
++++ b/script/test/upstream.sh
+@@ -3,7 +3,7 @@ import threading
+ import time
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ 
+-HTTP_PORTS = [9000, 3000]
++HTTP_PORTS = [9000, 9002, 3000]
+ TCP_PORT = 9101
+ UDP_PORT = 9102
+ HOST = "127.0.0.1"

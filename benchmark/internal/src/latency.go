@@ -19,8 +19,11 @@ func percentile(values []time.Duration, p float64) time.Duration {
 	return values[index]
 }
 
-func printLatencyHistogram(values []time.Duration) {
+func latencyHistogram(values []time.Duration) []latencyHistogramPoint {
 	const buckets = 11
+	if len(values) == 0 {
+		return nil
+	}
 	counts := make([]int, buckets)
 	min := values[0]
 	max := values[len(values)-1]
@@ -35,19 +38,43 @@ func printLatencyHistogram(values []time.Duration) {
 		}
 		counts[index]++
 	}
-	maxCount := 0
-	for _, count := range counts {
-		if count > maxCount {
-			maxCount = count
-		}
-	}
-	fmt.Println("\nResponse time histogram:")
+	histogram := make([]latencyHistogramPoint, buckets)
 	for i, count := range counts {
 		label := min
 		if buckets > 1 {
 			label += time.Duration(float64(span) * float64(i) / (buckets - 1))
 		}
-		bar := int(math.Round(float64(count) * 32 / float64(maxCount)))
-		fmt.Printf("  %7.3f ms [%d] %s\n", float64(label)/float64(time.Millisecond), count, strings.Repeat("■", bar))
+		histogram[i] = latencyHistogramPoint{Latency: label, Count: count}
 	}
+	return histogram
+}
+
+func printLatencyHistogram(values []time.Duration) {
+	printHistogram(latencyHistogram(values))
+}
+
+func printHistogram(histogram []latencyHistogramPoint) {
+	if len(histogram) == 0 {
+		return
+	}
+	fmt.Print(formatLatencyHistogram(histogram))
+}
+
+func formatLatencyHistogram(histogram []latencyHistogramPoint) string {
+	maxCount := 0
+	for _, point := range histogram {
+		if point.Count > maxCount {
+			maxCount = point.Count
+		}
+	}
+	var output strings.Builder
+	output.WriteString("\nResponse time histogram:\n")
+	for _, point := range histogram {
+		bar := 0
+		if maxCount > 0 {
+			bar = int(math.Round(float64(point.Count) * 32 / float64(maxCount)))
+		}
+		fmt.Fprintf(&output, "  %7.3f ms [%d] %s\n", float64(point.Latency)/float64(time.Millisecond), point.Count, strings.Repeat("■", bar))
+	}
+	return output.String()
 }

@@ -167,6 +167,7 @@ func Run() int {
 		},
 	}
 	if len(latencies) > 0 {
+		report.Histogram = latencyHistogram(latencies)
 		report.Latency = &latencyReport{
 			P50: percentile(latencies, 50), P95: percentile(latencies, 95),
 			P99: percentile(latencies, 99), Max: latencies[len(latencies)-1],
