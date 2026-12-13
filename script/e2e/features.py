@@ -105,7 +105,8 @@ class Leoxy:
 
     def __enter__(self):
         with self.output.open("w") as log:
-            self.process = subprocess.Popen([BINARY, "run"], cwd=self.root, env=self.env, stdout=log, stderr=log)
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+            self.process = subprocess.Popen([BINARY, "run"], cwd=self.root, env=self.env, stdout=log, stderr=log, creationflags=flags)
         for _ in range(100):
             if self.process.poll() is not None:
                 break
@@ -295,8 +296,9 @@ def memory_watcher(url):
 def shutdown(url):
     stream = lambda protocol: {"name": protocol, "protocol": protocol, "listen": "127.0.0.1:0", "server_url": "127.0.0.1:9"}
     with Leoxy([*route(url), stream("tcp"), stream("udp")]) as leoxy:
-        leoxy.process.send_signal(signal.SIGTERM)
-        check("SIGTERM exits cleanly", leoxy.process.wait(timeout=15), 0)
+        shutdown_signal = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
+        leoxy.process.send_signal(shutdown_signal)
+        check("graceful signal exits cleanly", leoxy.process.wait(timeout=15), 0)
         check("closed listeners log no error", "stopped:" in leoxy.output.read_text(), False)
 
 

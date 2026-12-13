@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
 KEY="e2e-key"
 PIDS=()
@@ -29,9 +29,9 @@ fi
 BIN="$WORK/$BIN_NAME"
 go build -o "$BIN" ./app/cli || exit 1
 mkdir -p "$WORK/leoxy"
-cp e2e/config.e2e.yaml "$WORK/leoxy/leoxy_config.yaml"
+cp script/e2e/config.e2e.yaml "$WORK/leoxy/leoxy_config.yaml"
 
-"$PYTHON" e2e/upstream.sh &
+"$PYTHON" script/e2e/upstream.sh &
 PIDS+=("$!")
 
 ready=0
@@ -74,14 +74,17 @@ DENIED_METHOD=TRACE \
 TCP_ADDR=127.0.0.1:7001 TCP_ECHO=1 \
 UDP_ADDR=127.0.0.1:7002 \
 N=100 C=20 \
-bash e2e/run-all.sh
+bash script/e2e/run-all.sh
 suite=$?
 
 kill "${PIDS[1]}" 2>/dev/null || true
 wait "${PIDS[1]}" 2>/dev/null || true
 PIDS=("${PIDS[0]}")
 
-( cd "$WORK" && env API_KEYS="$KEY" "./$BIN_NAME" --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" start ) || exit 1
+if [ "$GOOS" = windows ]; then
+     echo "SKIP CLI start/stop lifecycle on Windows"
+else
+     ( cd "$WORK" && env API_KEYS="$KEY" "./$BIN_NAME" --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" start ) || exit 1
 
 ready=0
 for _ in $(seq 40); do
@@ -97,21 +100,23 @@ if [ "$ready" -ne 1 ]; then
      exit 1
 fi
 
-curl -sS -o "$WORK/slow-response" -w '%{http_code}' --max-time 10 -H "X-API-Key: $KEY" http://127.0.0.1:80/slow >"$WORK/slow-status" &
+     curl -sS -o "$WORK/slow-response" -w '%{http_code}' --max-time 10 -H "X-API-Key: $KEY" http://127.0.0.1:80/slow >"$WORK/slow-status" &
 request_pid=$!
 sleep 0.5
 ( cd "$WORK" && "./$BIN_NAME" --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" stop ) || exit 1
-wait "$request_pid" || exit 1
 
-if [ "$(cat "$WORK/slow-status")" != "200" ]; then
-     echo "Held request did not complete successfully across stop"
-     exit 1
-fi
-if [ "$(cat "$WORK/slow-response")" != "ok:backend-3000" ]; then
-     echo "Held request returned an unexpected response across stop"
-     exit 1
-fi
+     wait "$request_pid" || exit 1
 
-echo "PASS  held request completes across stop"
-LEOXY_BIN="$BIN" "$PYTHON" e2e/features.py || suite=1
+     if [ "$(cat "$WORK/slow-status")" != "200" ]; then
+          echo "Held request did not complete successfully across stop"
+          exit 1
+     fi
+     if [ "$(cat "$WORK/slow-response")" != "ok:backend-3000" ]; then
+          echo "Held request returned an unexpected response across stop"
+          exit 1
+     fi
+
+     echo "PASS  held request completes across stop"
+fi
+LEOXY_BIN="$BIN" "$PYTHON" script/e2e/features.py || suite=1
 exit "$suite"

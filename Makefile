@@ -24,7 +24,7 @@ test:
 	go test ./...
 
 test-e2e:
-	bash e2e/e2e.sh
+	bash script/e2e/e2e.sh
 
 run:
 	go run ./app/cli

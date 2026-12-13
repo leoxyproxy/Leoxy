@@ -1,4 +1,5 @@
 import socketserver
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7,6 +8,14 @@ HTTP_PORTS = [9000, 9002, 3000]
 TCP_PORT = 9101
 UDP_PORT = 9102
 HOST = "127.0.0.1"
+
+
+class QuietThreadingHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        error = sys.exc_info()[1]
+        if isinstance(error, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
 
 
 def make_handler(name):
@@ -76,7 +85,7 @@ def serve(server):
 def main():
     servers = []
     for port in HTTP_PORTS:
-        server = ThreadingHTTPServer((HOST, port), make_handler("backend-" + str(port)))
+        server = QuietThreadingHTTPServer((HOST, port), make_handler("backend-" + str(port)))
         server.daemon_threads = True
         servers.append(server)
     servers.append(ReusableTCPServer((HOST, TCP_PORT), TCPEcho))

@@ -15,7 +15,7 @@ endif
 
 OUTPUT := $(DIST)/leoxy-$(GOOS)-$(ARCH)$(EXT)
 
-TEST_DIR := e2e
+TEST_DIR := script/e2e
 BENCH_URL ?= http://127.0.0.1:80/ping
 BENCH_DURATION ?= 10s
 BENCH_CONCURRENCY ?= 50
