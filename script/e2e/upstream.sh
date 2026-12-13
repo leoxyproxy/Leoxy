@@ -3,7 +3,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-HTTP_PORTS = [9000, 3000]
+HTTP_PORTS = [9000, 9002, 3000]
 TCP_PORT = 9101
 UDP_PORT = 9102
 HOST = "127.0.0.1"

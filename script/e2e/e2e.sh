@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 KEY="e2e-key"
 PIDS=()
@@ -19,14 +19,36 @@ trap cleanup EXIT
 
 cd "$ROOT" || exit 1
 
-go build -o "$WORK/leoxy-bin" ./app/cli || exit 1
+GOOS="$(go env GOOS)"
+BIN_NAME=leoxy-bin
+PYTHON=python3
+if [ "$GOOS" = windows ]; then
+     BIN_NAME=leoxy-bin.exe
+     PYTHON=python
+fi
+BIN="$WORK/$BIN_NAME"
+go build -o "$BIN" ./app/cli || exit 1
 mkdir -p "$WORK/leoxy"
-cp script/test/config.e2e.yaml "$WORK/leoxy/leoxy_config.yaml"
+cp e2e/config.e2e.yaml "$WORK/leoxy/leoxy_config.yaml"
 
-python3 script/test/upstream.sh &
+"$PYTHON" e2e/upstream.sh &
 PIDS+=("$!")
 
-( cd "$WORK" && exec env API_KEYS="$KEY" ./leoxy-bin run ) &
+ready=0
+for _ in $(seq 40); do
+     if kill -0 "${PIDS[0]}" 2>/dev/null && curl -s -o /dev/null http://127.0.0.1:3000/; then
+          ready=1
+          break
+     fi
+     sleep 0.5
+done
+
+if [ "$ready" -ne 1 ]; then
+     echo "Upstreams did not become ready"
+     exit 1
+fi
+
+( cd "$WORK" && exec env API_KEYS="$KEY" "./$BIN_NAME" run ) &
 PIDS+=("$!")
 
 ready=0
@@ -52,13 +74,14 @@ DENIED_METHOD=TRACE \
 TCP_ADDR=127.0.0.1:7001 TCP_ECHO=1 \
 UDP_ADDR=127.0.0.1:7002 \
 N=100 C=20 \
-bash script/test/run-all.sh
+bash e2e/run-all.sh
+suite=$?
 
 kill "${PIDS[1]}" 2>/dev/null || true
 wait "${PIDS[1]}" 2>/dev/null || true
 PIDS=("${PIDS[0]}")
 
-( cd "$WORK" && env API_KEYS="$KEY" ./leoxy-bin --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" start ) || exit 1
+( cd "$WORK" && env API_KEYS="$KEY" "./$BIN_NAME" --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" start ) || exit 1
 
 ready=0
 for _ in $(seq 40); do
@@ -77,7 +100,7 @@ fi
 curl -sS -o "$WORK/slow-response" -w '%{http_code}' --max-time 10 -H "X-API-Key: $KEY" http://127.0.0.1:80/slow >"$WORK/slow-status" &
 request_pid=$!
 sleep 0.5
-( cd "$WORK" && ./leoxy-bin --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" stop ) || exit 1
+( cd "$WORK" && "./$BIN_NAME" --config "$WORK/leoxy/leoxy_config.yaml" --data-dir "$WORK" stop ) || exit 1
 wait "$request_pid" || exit 1
 
 if [ "$(cat "$WORK/slow-status")" != "200" ]; then
@@ -90,3 +113,5 @@ if [ "$(cat "$WORK/slow-response")" != "ok:backend-3000" ]; then
 fi
 
 echo "PASS  held request completes across stop"
+LEOXY_BIN="$BIN" "$PYTHON" e2e/features.py || suite=1
+exit "$suite"
