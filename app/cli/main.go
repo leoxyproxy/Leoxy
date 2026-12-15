@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var version = "v1.16.0"
+var version = "v1.16.1"
 
 var configFile, dataDir string
 
