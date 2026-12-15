@@ -190,6 +190,7 @@ jobs:
           Terminal=true
           Categories=Network;
           EOF
+          cp AppDir/usr/share/applications/leoxy.desktop AppDir/leoxy.desktop
           cat > AppDir/usr/share/icons/hicolor/scalable/apps/leoxy.svg <<'EOF'
           <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#2563eb"/><path d="M14 32h36M32 14v36" stroke="#fff" stroke-width="6"/></svg>
           EOF
