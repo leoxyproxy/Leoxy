@@ -14,8 +14,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      exists: ${{ steps.version.outputs.exists }}
 
     steps:
       - name: Checkout repository
@@ -116,11 +119,216 @@ jobs:
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
 
-      - name: Create GitHub Release
+      - name: Upload release notes
         if: steps.version.outputs.exists == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: releasenotes
+          path: release-notes.md
+
+  linux:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+            appimage_arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            appimage_arch: aarch64
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: app/go.mod
+
+      - name: Build Linux installers
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
+          APPIMAGE_ARCH: ${{ matrix.appimage_arch }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          NAME="leoxy-${{ needs.prepare.outputs.tag }}-linux-${ARCH}"
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags="-s -w -X main.version=v${VERSION}" -o leoxy ./app/cli
+
+          mkdir -p package/usr/bin package/DEBIAN
+          install -m 0755 leoxy package/usr/bin/leoxy
+          cat > package/DEBIAN/control <<EOF
+          Package: leoxy
+          Version: ${VERSION}
+          Architecture: ${ARCH}
+          Maintainer: Leoxy
+          Description: Leoxy reverse proxy service
+          EOF
+          dpkg-deb --root-owner-group --build package "dist/${NAME}.deb"
+
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
+          install -m 0755 leoxy AppDir/usr/bin/leoxy
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          exec "$(dirname "$(readlink -f "$0")")/usr/bin/leoxy" "$@"
+          EOF
+          chmod 0755 AppDir/AppRun
+          cat > AppDir/usr/share/applications/leoxy.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Leoxy
+          Comment=Leoxy reverse proxy service
+          Exec=leoxy
+          Icon=leoxy
+          Terminal=true
+          Categories=Network;
+          EOF
+          cat > AppDir/usr/share/icons/hicolor/scalable/apps/leoxy.svg <<'EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#2563eb"/><path d="M14 32h36M32 14v36" stroke="#fff" stroke-width="6"/></svg>
+          EOF
+          curl -fsSL "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage" -o appimagetool
+          chmod +x appimagetool
+          ARCH="$APPIMAGE_ARCH" ./appimagetool --appimage-extract-and-run AppDir "dist/${NAME}.AppImage"
+
+      - name: Upload Linux installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: app/go.mod
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $version = $env:VERSION.TrimStart('v')
+          $name = "leoxy-$env:VERSION-windows-$env:ARCH"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $env:CGO_ENABLED = '0'
+          $env:GOOS = 'windows'
+          $env:GOARCH = $env:ARCH
+          go build -trimpath -ldflags "-s -w -X main.version=v$version" -o leoxy.exe ./app/cli
+          @"
+          [Setup]
+          AppId={{A6C2F0AC-10D4-47B1-9D23-56210C48DB2}
+          AppName=Leoxy
+          AppVersion=$version
+          DefaultDirName={autopf}\Leoxy
+          OutputDir=dist
+          OutputBaseFilename=$name
+          ArchitecturesAllowed=$($env:ARCH -eq 'arm64' ? 'arm64' : 'x64compatible')
+          ArchitecturesInstallIn64BitMode=$($env:ARCH -eq 'arm64' ? 'arm64' : 'x64compatible')
+          Uninstallable=no
+
+          [Files]
+          Source: "leoxy.exe"; DestDir: "{app}"; DestName: "leoxy.exe"; Flags: ignoreversion
+          "@ | Set-Content installer.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: app/go.mod
+
+      - name: Build macOS disk images
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for ARCH in amd64 arm64; do
+            NAME="leoxy-${VERSION}-macos-${ARCH}"
+            CGO_ENABLED=0 GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o leoxy ./app/cli
+            mkdir -p package-root/usr/local/bin image
+            install -m 0755 leoxy package-root/usr/local/bin/leoxy
+            pkgbuild --root package-root --identifier com.leoxy.cli --version "${VERSION#v}" --install-location / "image/Leoxy.pkg"
+            hdiutil create -volname Leoxy -srcfolder image -ov -format UDZO "dist/${NAME}.dmg"
+            rm -rf package-root image
+          done
+
+      - name: Upload macOS disk images
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, linux, windows, macos]
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: releasenotes
+
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-*'
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          cd dist
+          sha256sum * | sort -k2 > SHA256SUMS.txt
+
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Release ${{ steps.version.outputs.tag }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Release ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
           body_path: release-notes.md
+          files: dist/*
