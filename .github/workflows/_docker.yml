@@ -34,25 +34,6 @@ jobs:
                       echo "## 🐳 Docker Image Build Summary" >> $GITHUB_STEP_SUMMARY
                       echo "" >> $GITHUB_STEP_SUMMARY
                       echo "- **Status**: ✅ Completed build image successfully" >> $GITHUB_STEP_SUMMARY
-     image-alpine-windows:
-          runs-on: windows-2022
-
-          steps:
-               - name: Checkout code
-                 uses: actions/checkout@v7
-
-               - name: Start Docker service
-                 run: Start-Service docker
-                 shell: powershell
-
-               - name: Build Docker image
-                 run: docker build --file ./docker/alpine/windows/Dockerfile.windows --tag leoxy:windows .
-               - name: Build Image Alpine Windows summary
-                 run: |
-                      echo "# . 🦐 elrefai99 projects ." >> $GITHUB_STEP_SUMMARY
-                      echo "## 🐳 Docker Image Build Summary" >> $GITHUB_STEP_SUMMARY
-                      echo "" >> $GITHUB_STEP_SUMMARY
-                      echo "- **Status**: ✅ Completed build image successfully" >> $GITHUB_STEP_SUMMARY
      verify:
           runs-on: ubuntu-latest
           steps:
