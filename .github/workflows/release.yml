@@ -121,7 +121,7 @@ jobs:
 
       - name: Upload release notes
         if: steps.version.outputs.exists == 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: releasenotes
           path: release-notes.md
@@ -200,7 +200,7 @@ jobs:
           ARCH="$APPIMAGE_ARCH" ./appimagetool --appimage-extract-and-run AppDir "dist/${NAME}.AppImage"
 
       - name: Upload Linux installers
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: dist/*
@@ -258,7 +258,7 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
 
       - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-${{ matrix.arch }}
           path: dist/*
@@ -296,7 +296,7 @@ jobs:
           done
 
       - name: Upload macOS disk images
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-installers
           path: dist/*
