@@ -1,74 +1,140 @@
-﻿server:
+﻿# =============================================================================
+# Leoxy configuration (illustrative sample)
+# Reference: https://leoxy.elrefai.me/docs/config-reference
+#
+# - Copy to leoxy/leoxy_config.yaml in Leoxy's working directory (default path).
+#   Leoxy does NOT copy this sample automatically; on first start it only
+#   creates a small default file.
+# - Use --config to select another file, --data-dir to change the working dir.
+# - Keep real secrets (jwt_secret, api_keys, redis_password) in env vars, not here.
+# =============================================================================
+---
+# -----------------------------------------------------------------------------
+# server: HTTP(S) listener, shared security policy, timeouts, request logging
+# -----------------------------------------------------------------------------
+server:
+  # Bind address. 127.0.0.1 = loopback only. Use "0.0.0.0" when clients connect
+  # from outside the host/container. Override: LEOXY_HOST
   host: "127.0.0.1"
+  # Listener port, stored as a string. Blank falls back to 80. Override: PORT
   port: "80"
 
+  # All values in seconds. Zero/omitted values fall back to these same defaults.
+  # (Read-header timeout of 5s and 1 MiB max header size are hardcoded.)
+  # SSE and Upgrade requests have read/write deadlines cleared.
   timeout:
-    connect: 5
-    read: 30
-    write: 30
-    idle: 60
-    request: 60
+    connect: 5   # connect timeout to an HTTP upstream
+    read: 30     # HTTP server read timeout
+    write: 30    # HTTP server write timeout
+    idle: 60     # keep-alive idle timeout
+    request: 60  # max wait for an upstream response header
 
   logging:
+    # Path prefixes (and descendants) omitted from request logs only.
+    # Does not affect routing or metrics. "/" is rejected (would skip all logs).
     skip_paths: ["/assets", "/static"]
 
+  # Server-wide HTTP policy. Each HTTP upstream can override via its own security block.
   security:
-    rate_limit: 0
-    rate_limit_burst: 0
-    global_rate_limit: 1000
-    global_rate_burst: 1000
-    route_rate_limit: 0
-    route_rate_burst: 0
-    api_keys: []
-    jwt_secret: ""
-    jwt_issuer: ""
-    jwt_audience: ""
-    require_mtls: false
-    allow_cidrs: []
-    deny_cidrs: []
-    allowed_methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-    allowed_paths: []
-    max_body: 10
-    max_conns_per_ip:
-    redis_connect: 16
-    redis_addr: ""
-    redis_password: ""
-    redis_db: 0
-    redis_fail_open: false
-    trusted_proxy_cidrs: []
-    internal_cidrs: []
-    tls_cert: ""
-    tls_key: ""
-    client_ca: ""
+    # --- Rate limits: rate = tokens per minute, burst = bucket capacity.
+    # --- Rate 0 disables the policy; enabled with burst 0 => burst = rate.
+    rate_limit: 0           # legacy per-client limit; inherited by non-root routes
+                            # without a positive rate_limit (the "/" route does not
+                            # inherit). Override: RATE_LIMIT
+    rate_limit_burst: 0     # burst for the legacy per-client limit
+    global_rate_limit: 1000 # shared limiter for ALL HTTP routes, charged before route policies
+    global_rate_burst: 1000 # bucket capacity for the global limiter
+    route_rate_limit: 0     # server-level route-rate default; not auto-applied to any
+                            # route, set route limits on the matching upstream instead
+    route_rate_burst: 0     # burst paired with route_rate_limit
 
+    # --- Authentication and access
+    api_keys: []            # key allowlist, sent via X-API-Key or Authorization bearer.
+                            # Empty = API-key auth disabled. Override: API_KEYS (comma-separated)
+    jwt_secret: ""          # HS256 secret, min 32 bytes when set. Tokens must carry `exp`.
+                            # Override: JWT_SECRET
+    jwt_issuer: ""          # optional required `iss`. Override: JWT_ISSUER
+    jwt_audience: ""        # optional required `aud`. Override: JWT_AUDIENCE
+    require_mtls: false     # require verified client cert; needs tls_cert, tls_key, client_ca
+    allow_cidrs: []         # if non-empty, only these client CIDRs are allowed
+    deny_cidrs: []          # rejected CIDRs; checked BEFORE allow rules
+    allowed_methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]  # others rejected; TRACE always rejected
+    allowed_paths: []       # Go path.Match patterns; empty = allow all paths
+    trusted_proxy_cidrs: [] # forwarded-client headers are honored only if the direct
+                            # peer is in these ranges
+    internal_cidrs: []      # when set, restricts /metrics, /health/ready and /leoxy to these networks
+
+    # --- Request limits and Redis
+    max_body: 10            # max request body in MiB, used when a route sets no positive
+                            # security.max_body / body
+    max_conns_per_ip:       # only meaningful for TCP/UDP upstream security; NOT applied
+                            # as an HTTP connection limit at server level
+    redis_connect: 16       # Redis pool size for the global limiter (0 => 16)
+    redis_addr: ""          # Redis for the shared global limiter; blank = in-process memory
+    redis_password: ""      # Override: REDIS_PASSWORD
+    # redis_tls: false      # (supported, not in the sample) TLS with cert+hostname
+                            # verification for Redis. Override: REDIS_TLS=true|1
+    redis_db: 0             # Redis logical DB number
+    redis_fail_open: false  # true: Redis error falls back to local limiter; false: HTTP 503
+
+    # --- TLS (set tls_cert and tls_key together, or leave both blank). TLS 1.2+.
+    tls_cert: ""            # server certificate path
+    tls_key: ""             # private key path matching tls_cert
+    client_ca: ""           # PEM CA bundle for verifying client certs (needed for mTLS)
+
+# -----------------------------------------------------------------------------
+# watcher: samples Go runtime resources and reports when the memory threshold is hit
+# Reports/heap profiles go to leoxy/log (keeps up to 20 of each); also updates the
+# memory metric at /metrics.
+# -----------------------------------------------------------------------------
 watcher:
-  status: "on"
-  project_name: "pbe"
-  memory_limit_mb: 100
-  interval_seconds: 5
-  cooldown_seconds: 300
-  heap_profile: true
-  webhook_url: "https://usersite.site/" # POST METHOD
+  status: "on"            # enabled only for the exact string "on"
+  project_name: "pbe"     # label in reports and logs. Override: PROJECT_NAME
+  memory_limit_mb: 100    # threshold in MiB; <= 0 disables monitoring even if status is "on".
+                          # Override: MEMORY_LIMIT_MB (integer)
+  interval_seconds: 5     # sampling interval (<= 0 => 5)
+  cooldown_seconds: 300   # min time between reports after threshold hit (<= 0 => 300)
+  heap_profile: true      # write a Go heap profile when a memory report is produced
+  webhook_url: "https://usersite.site/" # POST receives the JSON report; replace or leave empty.
+                                        # Env override is spelled Watcher_WEBHOOK_URL in the loader
 
+# -----------------------------------------------------------------------------
+# upstream: list of HTTP routes OR independent TCP/UDP listeners
+#
+# Fields shared by all entries:
+#   name           log label
+#   protocol       http | https | http2 | graphql | websocket | "" (all use the same HTTP
+#                  reverse proxy handler), or tcp / udp for stream listeners
+#   listen         TCP/UDP only; unique per protocol; unused for HTTP
+#   path           HTTP route prefix, normalized to start with "/", must be unique,
+#                  cannot be /ping, /health, /metrics, /leoxy
+#   ip             HTTP only: set X-Real-IP (X-Forwarded-For/-Proto/-Host always set)
+#   server_url     single HTTP target (absolute http(s) URL) or TCP/UDP host:port
+#   servers        optional HTTP target pool; if non-empty, used INSTEAD of server_url
+#   limit_request  in schema but NOT enforced by the current runtime
+#   body           HTTP body fallback in MiB: route security.max_body (if > 0) wins,
+#                  then body, then server security.max_body
+# -----------------------------------------------------------------------------
 upstream:
+  # HTTP route: /api -> pool of two targets, forwards X-Real-IP
   - name: "Backend"
     protocol: "http"
-    listen: ""
+    listen: ""                         # unused for HTTP
     path: "/api"
     ip: true
-    server_url: "http://localhost:9000"
+    server_url: "http://localhost:9000"  # ignored: `servers` below is non-empty
     servers:
       - "http://localhost:60459"
       - "http://localhost:60460"
-    limit_request: 0
-    body: 10
+    limit_request: 0                   # not enforced
+    body: 10                           # 10 MiB body limit
     security:
-      rate_limit: 10000
-      rate_limit_burst: 1000
-      global_rate_limit: 0
-      global_rate_burst: 0
-      route_rate_limit: 1000
-      route_rate_burst: 50
+      rate_limit: 10000                # per-client: 10,000 tokens/min ...
+      rate_limit_burst: 1000           # ... burst 1,000
+      global_rate_limit: 0             # ignored here; configure under server.security
+      global_rate_burst: 0             # ignored here
+      route_rate_limit: 1000           # shared by the whole route: 1,000 tokens/min ...
+      route_rate_burst: 50             # ... burst 50
       api_keys: []
       jwt_secret: ""
       jwt_issuer: ""
@@ -78,30 +144,31 @@ upstream:
       deny_cidrs: []
       allowed_methods: []
       allowed_paths: []
-      max_body: 0
-      max_conns_per_ip: 0
-      redis_addr: ""
-      redis_password: ""
-      redis_db: 0
-      redis_fail_open: false
+      max_body: 0                      # 0 => fall back to `body`, then server max_body
+      max_conns_per_ip: 0              # stream-only; no effect on HTTP routes
+      redis_addr: ""                   # ignored by route middleware (use server.security)
+      redis_password: ""               # ignored by route middleware
+      redis_db: 0                      # ignored by route middleware
+      redis_fail_open: false           # ignored by route middleware
       trusted_proxy_cidrs: []
-      internal_cidrs: []
+      internal_cidrs: []               # read from server.security only
       tls_cert: ""
       tls_key: ""
       client_ca: ""
 
+  # HTTP catch-all route: / -> single target, no X-Real-IP
   - name: "Frontend"
     protocol: "http"
     listen: ""
-    path: "/"
+    path: "/"                          # root route does not inherit the server's legacy rate_limit
     ip: false
     server_url: "http://localhost:3000"
-    servers: []
+    servers: []                        # empty => server_url is used
     limit_request: 0
     body: 10
     security:
-      rate_limit: 1000
-      rate_limit_burst: 500
+      rate_limit: 1000                 # per-client: 1,000 tokens/min ...
+      rate_limit_burst: 500            # ... burst 500
       global_rate_limit: 0
       global_rate_burst: 0
       route_rate_limit: 0
@@ -127,18 +194,21 @@ upstream:
       tls_key: ""
       client_ca: ""
 
+  # TCP stream listener: :7001 -> 127.0.0.1:7000
+  # For tcp/udp only allow_cidrs, deny_cidrs and max_conns_per_ip are used.
+  # No HTTP auth, rate limits, method/path checks, body limits, Redis, or TLS/mTLS.
   - name: "TCPService"
     protocol: "tcp"
-    listen: ":7001"
-    path: ""
-    ip: false
-    server_url: "127.0.0.1:7000"
+    listen: ":7001"                    # required, unique among tcp listeners
+    path: ""                           # unused for streams
+    ip: false                          # unused for streams
+    server_url: "127.0.0.1:7000"       # required host:port, no URL scheme
     servers: []
     limit_request: 0
-    body: 0
+    body: 0                            # unused for streams
     security:
-      rate_limit: 0
-      rate_limit_burst: 0
+      rate_limit: 0                    # not applied to streams (same for all keys below
+      rate_limit_burst: 0              # except allow_cidrs, deny_cidrs, max_conns_per_ip)
       global_rate_limit: 0
       global_rate_burst: 0
       route_rate_limit: 0
@@ -147,13 +217,14 @@ upstream:
       jwt_secret: ""
       jwt_issuer: ""
       jwt_audience: ""
-      require_mtls: false
-      allow_cidrs: ["10.0.0.0/8"]
+      require_mtls: false              # not enforced by the stream proxy (validation still
+                                       # requires cert, key and client CA if set)
+      allow_cidrs: ["10.0.0.0/8"]      # only clients in 10.0.0.0/8
       deny_cidrs: []
       allowed_methods: []
       allowed_paths: []
       max_body: 0
-      max_conns_per_ip: 20
+      max_conns_per_ip: 20             # max 20 active connections per client IP
       redis_addr: ""
       redis_password: ""
       redis_db: 0
@@ -164,9 +235,10 @@ upstream:
       tls_key: ""
       client_ca: ""
 
+  # UDP stream listener: :7002 -> 127.0.0.1:7003 (same rules as TCP above)
   - name: "UDPService"
     protocol: "udp"
-    listen: ":7002"
+    listen: ":7002"                    # must be unique among udp listeners
     path: ""
     ip: false
     server_url: "127.0.0.1:7003"
@@ -190,7 +262,7 @@ upstream:
       allowed_methods: []
       allowed_paths: []
       max_body: 0
-      max_conns_per_ip: 20
+      max_conns_per_ip: 20             # max 20 active UDP sessions per client IP
       redis_addr: ""
       redis_password: ""
       redis_db: 0
@@ -200,3 +272,12 @@ upstream:
       tls_cert: ""
       tls_key: ""
       client_ca: ""
+
+# -----------------------------------------------------------------------------
+# Environment overrides implemented by the loader:
+#   PORT, LEOXY_HOST, RATE_LIMIT, JWT_SECRET, JWT_ISSUER, JWT_AUDIENCE,
+#   API_KEYS, REDIS_PASSWORD, REDIS_TLS, MEMORY_LIMIT_MB, PROJECT_NAME,
+#   Watcher_WEBHOOK_URL
+# Profiling (not YAML): LEOXY_PPROF=true, LEOXY_MUTEX_PROFILE_FRACTION,
+#   LEOXY_BLOCK_PROFILE_RATE
+# -----------------------------------------------------------------------------
