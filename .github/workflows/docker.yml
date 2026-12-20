@@ -97,7 +97,6 @@ jobs:
           tags: |
             ${{ secrets.DOCKER_USERNAME }}/${{ env.PROJECT_NAME }}:latest
             ${{ secrets.DOCKER_USERNAME }}/${{ env.PROJECT_NAME }}:${{ steps.meta.outputs.version }}
-            ${{ secrets.DOCKER_USERNAME }}/${{ env.PROJECT_NAME }}:${{ github.sha }}
           build-args: |
             LEOXY_VERSION=${{ steps.meta.outputs.version }}
             VCS_REF=${{ github.sha }}
