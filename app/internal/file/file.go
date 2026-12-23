@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-const defaultConfig = `server:
+const defaultConfig string = `server:
   host: "127.0.0.1"
   port: "80"
 
