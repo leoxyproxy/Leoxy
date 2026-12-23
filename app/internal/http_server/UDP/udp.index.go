@@ -10,7 +10,7 @@ import (
 )
 
 const udpSessionIdleTimeout = 5 * time.Minute
-const maxUDPSessions = 4096
+const maxUDPSessions = 2450
 
 type udpSession struct {
 	connection   *net.UDPConn
