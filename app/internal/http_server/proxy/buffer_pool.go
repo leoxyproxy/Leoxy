@@ -2,7 +2,7 @@ package proxy
 
 const (
 	bufferSize     = 32 * 1024
-	bufferPoolSize = 256
+	bufferPoolSize = 64
 )
 
 type bufferPool struct {

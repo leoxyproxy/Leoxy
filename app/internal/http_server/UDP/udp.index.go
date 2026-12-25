@@ -11,6 +11,14 @@ import (
 
 const udpSessionIdleTimeout = 5 * time.Minute
 const maxUDPSessions = 2450
+const udpBufferSize = 65535
+
+var udpBufferPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, udpBufferSize)
+		return &buf
+	},
+}
 
 type udpSession struct {
 	connection   *net.UDPConn
@@ -163,7 +171,9 @@ func (t *sessionTable) relay(listener *net.UDPConn, key string, session *udpSess
 			log.Printf("UDP upstream close failed: %v", err)
 		}
 	}()
-	buffer := make([]byte, 65535)
+	bufPtr := udpBufferPool.Get().(*[]byte)
+	defer udpBufferPool.Put(bufPtr)
+	buffer := *bufPtr
 	for {
 		n, err := session.connection.Read(buffer)
 		if err != nil {

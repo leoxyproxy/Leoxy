@@ -27,8 +27,8 @@ func NewProxyTransport(connectTimeout, responseHeaderTimeout time.Duration) *htt
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: responseHeaderTimeout,
 		IdleConnTimeout:       90 * time.Second,
-		MaxIdleConns:          1024,
-		MaxIdleConnsPerHost:   256,
+		MaxIdleConns:          256,
+		MaxIdleConnsPerHost:   64,
 		ExpectContinueTimeout: 1 * time.Second,
 	}
 }
