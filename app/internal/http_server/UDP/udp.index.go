@@ -10,7 +10,7 @@ import (
 )
 
 const udpSessionIdleTimeout = 5 * time.Minute
-const maxUDPSessions = 2450
+const maxUDPSessions = 4096
 const udpBufferSize = 65535
 
 var udpBufferPool = sync.Pool{

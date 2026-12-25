@@ -2,6 +2,7 @@ package security
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 )
@@ -19,18 +20,21 @@ func Body(limitMB int, next http.Handler) http.Handler {
 		}
 		if r.Body != nil && r.Body != http.NoBody {
 			if r.ContentLength < 0 {
-				body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+				body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 				if err != nil {
-					http.Error(w, "invalid request body", http.StatusBadRequest)
-					return
-				}
-				if int64(len(body)) > limit {
-					http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+					var maxBytesError *http.MaxBytesError
+					if errors.As(err, &maxBytesError) {
+						http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+					} else {
+						http.Error(w, "invalid request body", http.StatusBadRequest)
+					}
 					return
 				}
 				_ = r.Body.Close()
 				r.Body = io.NopCloser(bytes.NewReader(body))
-				r.ContentLength = int64(len(body))
+				if len(r.Trailer) == 0 {
+					r.ContentLength = int64(len(body))
+				}
 			} else {
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
