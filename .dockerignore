@@ -40,3 +40,5 @@ CHANGELOG.md
 CODEOWNERS
 CONTRIBUTING.md
 backapi
+go.work
+go.work.sum

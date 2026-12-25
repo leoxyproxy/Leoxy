@@ -8,7 +8,8 @@
 
   <p>
     <a href="https://github.com/LX-2v/Leoxy/releases"><img src="https://img.shields.io/badge/release-v1.16.1-blue" alt="Release v1.16.1" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License Apache 2.0" /></a>
+    <a href="./LICENSE-APACHE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License Apache 2.0" /></a>
+    <a href="./LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License MIT" /></a>
     <a href="https://github.com/LX-2v/Leoxy/actions/workflows/ci.yml"><img src="https://github.com/LX-2v/Leoxy/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
     <a href="https://go.dev/dl/"><img src="https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go" alt="Go version 1.27.5" /></a>
     <a href="https://hub.docker.com/r/mohamed0699/leoxy"><img src="https://img.shields.io/docker/pulls/mohamed0699/leoxy" alt="Docker pulls" /></a>
@@ -241,3 +242,12 @@ Set secrets via environment variables: `API_KEYS`, `JWT_SECRET`, `JWT_ISSUER`, `
 - [Docker deployment](docs/docker.md)
 - [Benchmark tool](docs/benchmark.md)
 - [Resource watcher](docs/watcher/watcher.md)
+
+## License
+
+Licensed under either of:
+
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT License](LICENSE-MIT)
+
+at your option.
