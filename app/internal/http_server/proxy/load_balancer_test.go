@@ -340,3 +340,13 @@ func TestPickTargetIsEvenAcrossHealthyTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestProxyReturns413OnMaxBytesError(t *testing.T) {
+	p := NewLoadBalancedProxy([]*url.URL{{Scheme: "http", Host: "one"}}, false)
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/", nil)
+	p.ErrorHandler(response, request, &http.MaxBytesError{Limit: 10})
+	if response.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusRequestEntityTooLarge)
+	}
+}

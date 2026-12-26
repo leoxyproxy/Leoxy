@@ -18,25 +18,27 @@ func Body(limitMB int, next http.Handler) http.Handler {
 			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 			return
 		}
-		if r.Body == nil || r.Body == http.NoBody || r.ContentLength >= 0 {
-			if r.Body != nil && r.Body != http.NoBody {
+		if r.Body != nil && r.Body != http.NoBody {
+			if r.ContentLength < 0 {
+				body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+				if err != nil {
+					var maxBytesError *http.MaxBytesError
+					if errors.As(err, &maxBytesError) {
+						http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+					} else {
+						http.Error(w, "invalid request body", http.StatusBadRequest)
+					}
+					return
+				}
+				_ = r.Body.Close()
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				if len(r.Trailer) == 0 {
+					r.ContentLength = int64(len(body))
+				}
+			} else {
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
-			next.ServeHTTP(w, r)
-			return
 		}
-
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-		if err != nil {
-			var maxBytesError *http.MaxBytesError
-			if errors.As(err, &maxBytesError) {
-				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			} else {
-				http.Error(w, "invalid request body", http.StatusBadRequest)
-			}
-			return
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
 		next.ServeHTTP(w, r)
 	})
 }

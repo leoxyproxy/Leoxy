@@ -104,6 +104,11 @@ func NewLoadBalancedProxy(targets []*url.URL, forwardIP bool, trustedProxyCIDRs 
 			if errors.Is(err, context.Canceled) {
 				return
 			}
+			var maxBytesError *http.MaxBytesError
+			if errors.As(err, &maxBytesError) {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			log.Printf("upstream request failed: %v", err)
 			var netErr net.Error
 			if errors.As(err, &netErr) && netErr.Timeout() {

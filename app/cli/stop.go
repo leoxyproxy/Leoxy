@@ -45,7 +45,7 @@ var stopCmd = &cobra.Command{
 
 		_ = os.Remove(pidFile)
 
-		fmt.Printf("Leoxy stopped with PID %d\n", pid)
+		fmt.Println("Leoxy stopped")
 		return nil
 	},
 }

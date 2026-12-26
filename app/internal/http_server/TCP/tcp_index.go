@@ -11,6 +11,14 @@ import (
 
 const maxTCPConnections = 1024
 const tcpIdleTimeout = 5 * time.Minute
+const tcpBufferSize = 32 * 1024
+
+var tcpBufferPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, tcpBufferSize)
+		return &buf
+	},
+}
 
 type connectionTracker struct {
 	mutex  sync.Mutex
@@ -161,7 +169,9 @@ func proxyTCPConnection(client net.Conn, target string, active *connectionTracke
 }
 
 func copyTCP(destination, source, client, upstream net.Conn) {
-	buffer := make([]byte, 32*1024)
+	bufPtr := tcpBufferPool.Get().(*[]byte)
+	defer tcpBufferPool.Put(bufPtr)
+	buffer := *bufPtr
 	for {
 		count, readErr := source.Read(buffer)
 		if count > 0 {
