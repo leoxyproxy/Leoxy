@@ -7,7 +7,7 @@
 - reduce proxy buffer pool size (`256` to `64`) and upstream transport idle connection limits (`MaxIdleConns`: `1024` to `256`, `MaxIdleConnsPerHost`: `256` to `64`)
 
 ### Fixed
-- enforce request body size limits when `Content-Length` is unknown by reading up to `limit+1` bytes and returning `413` (or `400` on read errors)
+- close buffered unknown-length request bodies, set `Content-Length` when no trailers are present, and return `413` from the proxy on `http.MaxBytesError`
 
 ## [1.16.0] - 2026-12-07
 
