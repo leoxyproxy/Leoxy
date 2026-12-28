@@ -1,3 +1,4 @@
+// This file tests ping, liveness, and readiness endpoint responses.
 package health
 
 import (
@@ -7,6 +8,7 @@ import (
 	"testing"
 )
 
+// TestPingAndLive checks status and exact response bodies for both lightweight endpoints.
 func TestPingAndLive(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -31,6 +33,7 @@ func TestPingAndLive(t *testing.T) {
 	}
 }
 
+// TestReadinessFailsWhenAnyGroupIsUnavailable verifies every configured group must be healthy.
 func TestReadinessFailsWhenAnyGroupIsUnavailable(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer up.Close()

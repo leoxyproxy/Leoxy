@@ -1,3 +1,4 @@
+// This file tests stream allow and deny rules and per-client connection limits.
 package shared
 
 import (
@@ -5,6 +6,7 @@ import (
 	"testing"
 )
 
+// TestStreamPolicyDenyAllowAndLimit checks deny precedence, allow matching, and slot release.
 func TestStreamPolicyDenyAllowAndLimit(t *testing.T) {
 	policy, err := NewStreamPolicy([]string{"10.0.0.0/8"}, []string{"10.9.0.0/16"}, 1)
 	if err != nil {
@@ -33,6 +35,7 @@ func TestStreamPolicyDenyAllowAndLimit(t *testing.T) {
 	}
 }
 
+// TestNilStreamPolicyAllowsEverything verifies nil policy keeps optional restrictions disabled.
 func TestNilStreamPolicyAllowsEverything(t *testing.T) {
 	var policy *StreamPolicy
 	if _, ok := policy.Acquire(&net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1}); !ok {

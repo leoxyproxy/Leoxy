@@ -1,3 +1,4 @@
+// This file tests buffer pool reuse, capacity limits, and proxy integration.
 package proxy
 
 import (
@@ -11,6 +12,7 @@ import (
 	"testing"
 )
 
+// TestBufferPoolReusesBuffers confirms a returned buffer can be acquired without reallocating.
 func TestBufferPoolReusesBuffers(t *testing.T) {
 	pool := newBufferPool(2)
 	first := pool.Get()
@@ -24,6 +26,7 @@ func TestBufferPoolReusesBuffers(t *testing.T) {
 	}
 }
 
+// TestBufferPoolIgnoresForeignBuffers prevents differently sized slices entering the fixed-size pool.
 func TestBufferPoolIgnoresForeignBuffers(t *testing.T) {
 	pool := newBufferPool(2)
 	pool.Put(make([]byte, 10))
@@ -32,6 +35,7 @@ func TestBufferPoolIgnoresForeignBuffers(t *testing.T) {
 	}
 }
 
+// TestBufferPoolDropsWhenFull checks Put remains nonblocking when capacity is exhausted.
 func TestBufferPoolDropsWhenFull(t *testing.T) {
 	pool := newBufferPool(1)
 	pool.Put(make([]byte, bufferSize))
@@ -41,6 +45,7 @@ func TestBufferPoolDropsWhenFull(t *testing.T) {
 	}
 }
 
+// TestBufferPoolConcurrentUse exercises concurrent Gets and Puts for consistent buffer sizes.
 func TestBufferPoolConcurrentUse(t *testing.T) {
 	pool := newBufferPool(8)
 	var wait sync.WaitGroup
@@ -61,6 +66,7 @@ func TestBufferPoolConcurrentUse(t *testing.T) {
 	wait.Wait()
 }
 
+// TestNewLoadBalancedProxyUsesSharedBufferPool ensures proxy responses use the common reuse pool.
 func TestNewLoadBalancedProxyUsesSharedBufferPool(t *testing.T) {
 	proxy := NewLoadBalancedProxy([]*url.URL{{Scheme: "http", Host: "one"}}, false)
 	if proxy.BufferPool != sharedBufferPool {
@@ -68,6 +74,7 @@ func TestNewLoadBalancedProxyUsesSharedBufferPool(t *testing.T) {
 	}
 }
 
+// TestProxyCopiesLargeBodyThroughPool checks large concurrent responses survive pooled buffer reuse.
 func TestProxyCopiesLargeBodyThroughPool(t *testing.T) {
 	payload := make([]byte, 5*bufferSize+123)
 	for i := range payload {
@@ -101,6 +108,7 @@ func TestProxyCopiesLargeBodyThroughPool(t *testing.T) {
 	wait.Wait()
 }
 
+// TestPickTargetDoesNotAllocate guards the target-selection hot path against allocations.
 func TestPickTargetDoesNotAllocate(t *testing.T) {
 	targets := []*url.URL{
 		{Scheme: "http", Host: "one"},
@@ -118,14 +126,21 @@ func TestPickTargetDoesNotAllocate(t *testing.T) {
 	}
 }
 
+// discardWriter accepts proxy output without retaining response bytes for the benchmark.
 type discardWriter struct {
 	header http.Header
 }
 
+// Header returns the reusable header map required by http.ResponseWriter.
 func (w *discardWriter) Header() http.Header         { return w.header }
+
+// Write counts response bytes while discarding their contents.
 func (w *discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+// WriteHeader accepts status codes without storing them in this benchmark writer.
 func (w *discardWriter) WriteHeader(int)             {}
 
+// BenchmarkProxyResponse compares pooled and unpooled response copying at several body sizes.
 func BenchmarkProxyResponse(b *testing.B) {
 	for _, size := range []int{0, 1 << 10, 32 << 10, 1 << 20} {
 		payload := make([]byte, size)

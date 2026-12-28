@@ -1,3 +1,4 @@
+// This file builds stream access policies and tracks active connections by client.
 package shared
 
 import (
@@ -7,14 +8,21 @@ import (
 	"github.com/elrefai99/Leoxy/app/internal/common"
 )
 
+// StreamPolicy applies IP allow/deny rules and tracks concurrent stream counts.
 type StreamPolicy struct {
+	// allow is empty for unrestricted access; otherwise one CIDR must match.
 	allow    []*net.IPNet
+	// deny always takes precedence over allow.
 	deny     []*net.IPNet
+	// maxPerIP limits simultaneous TCP connections or UDP sessions per address.
 	maxPerIP int
+	// mutex makes the active count check and reservation atomic.
 	mutex    sync.Mutex
+	// active records reserved slots by normalized client IP.
 	active   map[string]int
 }
 
+// NewStreamPolicy parses CIDR rules once and initializes per-client counters.
 func NewStreamPolicy(allow, deny []string, maxPerIP int) (*StreamPolicy, error) {
 	allowed, err := common.ParseCIDRs(allow)
 	if err != nil {
@@ -27,8 +35,10 @@ func NewStreamPolicy(allow, deny []string, maxPerIP int) (*StreamPolicy, error) 
 	return &StreamPolicy{allow: allowed, deny: denied, maxPerIP: maxPerIP, active: make(map[string]int)}, nil
 }
 
+// Acquire checks an address and reserves a slot; callers must Release successful keys.
 func (p *StreamPolicy) Acquire(addr net.Addr) (string, bool) {
 	host := addrHost(addr)
+	// A nil policy is the explicit no-restrictions configuration used by callers.
 	if p == nil {
 		return host, true
 	}
@@ -36,6 +46,7 @@ func (p *StreamPolicy) Acquire(addr net.Addr) (string, bool) {
 	if ip == nil {
 		return "", false
 	}
+	// Deny rules take precedence even when the same address matches an allow rule.
 	for _, network := range p.deny {
 		if network.Contains(ip) {
 			return "", false
@@ -53,6 +64,7 @@ func (p *StreamPolicy) Acquire(addr net.Addr) (string, bool) {
 	return host, true
 }
 
+// Release decrements the active connection count for a host after a stream closes.
 func (p *StreamPolicy) Release(host string) {
 	if p == nil {
 		return
@@ -66,6 +78,7 @@ func (p *StreamPolicy) Release(host string) {
 	p.active[host]--
 }
 
+// addrHost extracts the IP component used to group connection counts by client.
 func addrHost(addr net.Addr) string {
 	host, _, err := net.SplitHostPort(addr.String())
 	if err != nil {
@@ -74,6 +87,7 @@ func addrHost(addr net.Addr) string {
 	return host
 }
 
+// within reports whether any configured CIDR contains ip.
 func within(networks []*net.IPNet, ip net.IP) bool {
 	for _, network := range networks {
 		if network.Contains(ip) {
