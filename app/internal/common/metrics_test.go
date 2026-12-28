@@ -1,3 +1,4 @@
+// Package common tests HTTP metrics collection and exposition.
 package common
 
 import (
@@ -7,6 +8,7 @@ import (
 	"testing"
 )
 
+// TestMetricsMiddleware checks request and response counters after a routed request.
 func TestMetricsMiddleware(t *testing.T) {
 	metrics := NewMetrics()
 	handler := metrics.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +31,7 @@ func TestMetricsMiddleware(t *testing.T) {
 	}
 }
 
+// TestMetricsUseRoutePatternInsteadOfRequestPath ensures dynamic URL values do not create separate labels.
 func TestMetricsUseRoutePatternInsteadOfRequestPath(t *testing.T) {
 	metrics := NewMetrics()
 	mux := http.NewServeMux()
@@ -44,6 +47,7 @@ func TestMetricsUseRoutePatternInsteadOfRequestPath(t *testing.T) {
 	}
 }
 
+// TestMetricsExposeMemoryGauge verifies SetMemory appears in the metrics response.
 func TestMetricsExposeMemoryGauge(t *testing.T) {
 	metrics := NewMetrics()
 	metrics.SetMemory(1234)

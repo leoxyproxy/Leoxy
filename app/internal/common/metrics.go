@@ -1,3 +1,4 @@
+// Package common provides shared request metrics, logging, and client IP helpers.
 package common
 
 import (
@@ -10,21 +11,25 @@ import (
 	"time"
 )
 
+// requestMetricKey groups request totals by method and registered route pattern.
 type requestMetricKey struct {
 	method string
 	route  string
 }
 
+// requestMetricSnapshot is a stable copy of a request counter for sorted output.
 type requestMetricSnapshot struct {
 	key   requestMetricKey
 	count uint64
 }
 
+// statusMetricSnapshot is a stable copy of a response status counter for output.
 type statusMetricSnapshot struct {
 	status int
 	count  uint64
 }
 
+// Metrics stores concurrent request, status, duration, and memory measurements.
 type Metrics struct {
 	requests    sync.Map
 	status      sync.Map
@@ -32,18 +37,23 @@ type Metrics struct {
 	memoryBytes atomic.Uint64
 }
 
+// SetMemory updates the latest process-memory gauge value.
 func (metrics *Metrics) SetMemory(value uint64) {
 	metrics.memoryBytes.Store(value)
 }
 
+// NewMetrics returns an empty metrics registry ready for middleware use.
 func NewMetrics() *Metrics {
 	return &Metrics{}
 }
 
+// Middleware records requests using the route pattern selected by net/http.
 func (metrics *Metrics) Middleware(next http.Handler) http.Handler {
 	return metrics.MiddlewareWithRoute(next, func(r *http.Request) string { return r.Pattern })
 }
 
+// MiddlewareWithRoute records request totals, response status, and elapsed time.
+// routeFor should return stable templates so metric labels do not grow per URL.
 func (metrics *Metrics) MiddlewareWithRoute(next http.Handler, routeFor func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
@@ -67,6 +77,7 @@ func (metrics *Metrics) MiddlewareWithRoute(next http.Handler, routeFor func(*ht
 	})
 }
 
+// counters finds or creates the atomic counters for one method/route and status pair.
 func (metrics *Metrics) counters(key requestMetricKey, status int) (*atomic.Uint64, *atomic.Uint64) {
 	var requests *atomic.Uint64
 	if counter, ok := metrics.requests.Load(key); ok {
@@ -87,6 +98,8 @@ func (metrics *Metrics) counters(key requestMetricKey, status int) (*atomic.Uint
 	return requests, statuses
 }
 
+// Handler writes the current measurements in Prometheus text exposition format.
+// It snapshots values before sorting so requests can keep updating counters.
 func (metrics *Metrics) Handler(w http.ResponseWriter, r *http.Request) {
 	requests := make([]requestMetricSnapshot, 0)
 	metrics.requests.Range(func(key, value any) bool {

@@ -1,3 +1,4 @@
+// Package common tests request logging, buffering, and log file handling.
 package common
 
 import (
@@ -12,12 +13,15 @@ import (
 	"time"
 )
 
+// statusHandler returns a handler that writes a chosen status without extra behavior.
 func statusHandler(status int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
 	})
 }
 
+// TestRequestLoggerLogsOnlyClientAndServerErrors verifies successful responses do not create
+// a log while 4xx and 5xx responses are written to the error log.
 func TestRequestLoggerLogsOnlyClientAndServerErrors(t *testing.T) {
 	for _, test := range []struct {
 		status int
@@ -54,6 +58,7 @@ func TestRequestLoggerLogsOnlyClientAndServerErrors(t *testing.T) {
 	}
 }
 
+// TestRequestLoggerImplicitOKIsNotLogged checks a body write without WriteHeader counts as 200.
 func TestRequestLoggerImplicitOKIsNotLogged(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -68,6 +73,7 @@ func TestRequestLoggerImplicitOKIsNotLogged(t *testing.T) {
 	}
 }
 
+// TestRequestLoggerAddsRequestIDAndJSONFields checks response IDs and safe structured log fields.
 func TestRequestLoggerAddsRequestIDAndJSONFields(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -100,6 +106,7 @@ func TestRequestLoggerAddsRequestIDAndJSONFields(t *testing.T) {
 	}
 }
 
+// TestRequestLoggerReturnsRequestIDOnSuccess ensures successful responses receive an ID too.
 func TestRequestLoggerReturnsRequestIDOnSuccess(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -113,6 +120,8 @@ func TestRequestLoggerReturnsRequestIDOnSuccess(t *testing.T) {
 	}
 }
 
+// TestRequestLoggerDoesNotBlockWhenQueueIsFull verifies a saturated log queue drops records
+// instead of delaying request handlers.
 func TestRequestLoggerDoesNotBlockWhenQueueIsFull(t *testing.T) {
 	logger := &requestLogger{
 		entries: make(chan logEntryRecord, 2),
@@ -138,6 +147,7 @@ func TestRequestLoggerDoesNotBlockWhenQueueIsFull(t *testing.T) {
 	}
 }
 
+// TestRequestLoggerFlushesBufferedEntriesOnClose checks shutdown drains queued records to disk.
 func TestRequestLoggerFlushesBufferedEntriesOnClose(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -158,6 +168,7 @@ func TestRequestLoggerFlushesBufferedEntriesOnClose(t *testing.T) {
 	}
 }
 
+// TestRequestLoggerConcurrentRequests verifies concurrent handlers can enqueue all records safely.
 func TestRequestLoggerConcurrentRequests(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -185,6 +196,7 @@ func TestRequestLoggerConcurrentRequests(t *testing.T) {
 	}
 }
 
+// TestRequestLoggerIgnoresRequestsAfterClose ensures a closed logger does not enqueue new work.
 func TestRequestLoggerIgnoresRequestsAfterClose(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -194,6 +206,7 @@ func TestRequestLoggerIgnoresRequestsAfterClose(t *testing.T) {
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/late", nil))
 }
 
+// TestRequestLoggerCloseIsIdempotent checks repeated shutdown calls are safe.
 func TestRequestLoggerCloseIsIdempotent(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -202,6 +215,7 @@ func TestRequestLoggerCloseIsIdempotent(t *testing.T) {
 	closeRequestLoggerForTest(t, handler)
 }
 
+// TestFormatEntryMarksErrors checks status, error flag, and duration are encoded consistently.
 func TestFormatEntryMarksErrors(t *testing.T) {
 	data := formatEntry(logEntryRecord{
 		method:    http.MethodGet,
@@ -220,6 +234,7 @@ func TestFormatEntryMarksErrors(t *testing.T) {
 	}
 }
 
+// BenchmarkLogFileWrite compares buffered persistent writes with opening and closing per record.
 func BenchmarkLogFileWrite(b *testing.B) {
 	for _, test := range []struct {
 		name  string
@@ -244,6 +259,7 @@ func BenchmarkLogFileWrite(b *testing.B) {
 	}
 }
 
+// closeRequestLoggerForTest closes a handler's logger and fails the test on shutdown errors.
 func closeRequestLoggerForTest(t *testing.T, handler http.Handler) {
 	t.Helper()
 	if err := CloseRequestLogger(handler); err != nil {

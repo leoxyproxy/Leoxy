@@ -1,3 +1,4 @@
+// Package common tests client IP extraction and CIDR parsing.
 package common
 
 import (
@@ -7,6 +8,7 @@ import (
 	"testing"
 )
 
+// trustedNet returns the test proxy range and fails immediately if it is invalid.
 func trustedNet(t *testing.T) []*net.IPNet {
 	t.Helper()
 	networks, err := ParseCIDRs([]string{"192.0.2.0/24"})
@@ -16,6 +18,7 @@ func trustedNet(t *testing.T) []*net.IPNet {
 	return networks
 }
 
+// TestGetClientIPPrefersForwardedForOverRealIP checks the primary proxy-chain header wins.
 func TestGetClientIPPrefersForwardedForOverRealIP(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.10:1234"
@@ -26,6 +29,7 @@ func TestGetClientIPPrefersForwardedForOverRealIP(t *testing.T) {
 	}
 }
 
+// TestGetClientIPStopsAtMalformedEntry ensures a malformed hop invalidates the forwarded chain.
 func TestGetClientIPStopsAtMalformedEntry(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.10:1234"
@@ -35,6 +39,7 @@ func TestGetClientIPStopsAtMalformedEntry(t *testing.T) {
 	}
 }
 
+// TestGetClientIPFallsBackToRealIPWithoutForwardedFor covers the single-address fallback.
 func TestGetClientIPFallsBackToRealIPWithoutForwardedFor(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.10:1234"
@@ -44,6 +49,7 @@ func TestGetClientIPFallsBackToRealIPWithoutForwardedFor(t *testing.T) {
 	}
 }
 
+// TestGetClientIPIgnoresHeadersFromUntrustedPeer prevents clients from spoofing proxy metadata.
 func TestGetClientIPIgnoresHeadersFromUntrustedPeer(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "198.51.100.7:1234"
@@ -53,6 +59,7 @@ func TestGetClientIPIgnoresHeadersFromUntrustedPeer(t *testing.T) {
 	}
 }
 
+// TestGetClientIP exercises trust boundaries, hop traversal, fallback headers, and malformed peers.
 func TestGetClientIP(t *testing.T) {
 	trusted, err := ParseCIDRs([]string{"10.0.0.0/8"})
 	if err != nil {
@@ -90,6 +97,7 @@ func TestGetClientIP(t *testing.T) {
 	}
 }
 
+// TestParseCIDRs accepts whitespace around valid networks and rejects malformed input.
 func TestParseCIDRs(t *testing.T) {
 	networks, err := ParseCIDRs([]string{" 10.0.0.0/8 ", "192.0.2.0/24"})
 	if err != nil {
