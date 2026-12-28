@@ -117,7 +117,7 @@ func networks(values []string) ([]*net.IPNet, error) {
 	return result, nil
 }
 
-// set normalizes method names so policy matching is case-insensitive.
+// set uppercases configured method names before storing them in the policy lookup map.
 func set(values []string) map[string]bool {
 	result := map[string]bool{}
 	for _, value := range values {

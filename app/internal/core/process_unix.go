@@ -32,7 +32,7 @@ func ProcessRunning(pid int) bool {
 }
 
 // ProcessMatches checks the process command line for the requested name.
-// If /proc cannot be read, it conservatively reports a match to avoid stopping an unknown process.
+// If /proc cannot be read, it reports a match; callers may then accept or signal an unidentified process.
 func ProcessMatches(pid int, name string) bool {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
 	if err != nil {

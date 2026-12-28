@@ -97,7 +97,7 @@ func TestUDPProxyRelaysDatagrams(t *testing.T) {
 	}
 }
 
-// TestUDPProxyKeepsOneSessionPerClient verifies later packets reuse the same client mapping.
+// TestUDPProxyKeepsOneSessionPerClient verifies repeated echoed-payload round trips from one client.
 func TestUDPProxyKeepsOneSessionPerClient(t *testing.T) {
 	proxy, _, _ := startProxy(t, startEcho(t))
 	client := dial(t, proxy)

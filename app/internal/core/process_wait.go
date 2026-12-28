@@ -4,7 +4,7 @@ package core
 import "time"
 
 // WaitStopped polls process liveness until the process exits or the timeout elapses.
-// It checks once more at the deadline so an exit during the final sleep is observed.
+// It checks once more after the timeout; a true result does not prove the process exited before the deadline.
 func WaitStopped(pid int, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {

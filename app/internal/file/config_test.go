@@ -232,7 +232,7 @@ func TestNormalizePath(t *testing.T) {
 		}
 	}
 }
-// TestValidateRejectsRootSkipPath prevents logging exclusions from disabling the root route.
+// TestValidateRejectsRootSkipPath checks validation rejects the root path in logging skip paths.
 func TestValidateRejectsRootSkipPath(t *testing.T) {
 	cfg := config()
 	cfg.Server.Logging.SkipPaths = []string{"/"}

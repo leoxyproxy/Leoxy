@@ -26,7 +26,7 @@ const logQueueSize = 4096
 // logBufferSize batches writes to reduce filesystem calls from the logger goroutine.
 const logBufferSize = 64 * 1024
 
-// statusWriter records the response status while preserving optional writer interfaces.
+// statusWriter records response status and supports Flush and Unwrap; ResponseController can unwrap it.
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -55,7 +55,7 @@ func (w *statusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-// WriteHeader captures the first status passed through this wrapper.
+// WriteHeader records the last status passed through this wrapper.
 func (w *statusWriter) WriteHeader(status int) {
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
@@ -242,7 +242,8 @@ func RequestLoggerTrusted(next http.Handler, trusted []*net.IPNet) http.Handler 
 }
 
 // RequestLoggerWithSkip starts the asynchronous error logger. The skip argument
-// remains for compatibility; the current logger records every response at 400 or above.
+// remains for compatibility; responses at 400 or above are eligible for logging,
+// though a full queue can drop records.
 func RequestLoggerWithSkip(next http.Handler, trusted []*net.IPNet, _ []string) http.Handler {
 	dir := "leoxy/log"
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -279,7 +280,7 @@ func formatEntry(record logEntryRecord) string {
 	return string(data)
 }
 
-// write queues a record without blocking the request path when the bounded queue is full.
+// write queues a record without blocking the request path and drops it if the bounded queue is full.
 func (logger *requestLogger) write(record logEntryRecord) {
 	logger.mutex.RLock()
 	defer logger.mutex.RUnlock()

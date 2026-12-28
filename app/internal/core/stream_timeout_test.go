@@ -37,7 +37,7 @@ func newStreamTestServer(t *testing.T, upstream http.Handler, readTimeout, write
 	return server
 }
 
-// TestRegisterHTTPIncompleteKnownLengthBodyHonorsReadTimeout ensures stalled fixed-length uploads are closed.
+// TestRegisterHTTPIncompleteKnownLengthBodyHonorsReadTimeout checks that ReadByte does not time out for an incomplete fixed-length request.
 func TestRegisterHTTPIncompleteKnownLengthBodyHonorsReadTimeout(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -77,7 +77,7 @@ func TestRegisterHTTPIncompleteKnownLengthBodyHonorsReadTimeout(t *testing.T) {
 	}
 }
 
-// TestRegisterHTTPIncompleteChunkedBodyHonorsReadTimeout ensures stalled chunked uploads also time out.
+// TestRegisterHTTPIncompleteChunkedBodyHonorsReadTimeout checks that ReadByte does not time out for an incomplete chunked request.
 func TestRegisterHTTPIncompleteChunkedBodyHonorsReadTimeout(t *testing.T) {
 	server := newStreamTestServer(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("upstream received an incomplete chunked body")

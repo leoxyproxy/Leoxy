@@ -31,7 +31,7 @@ var udpBufferPool = sync.Pool{
 type udpSession struct {
 	// connection is a connected UDP socket dedicated to this client and upstream.
 	connection   *net.UDPConn
-	// client is the listener address that should receive upstream replies.
+	// client is the remote client address that receives upstream replies.
 	client       *net.UDPAddr
 	// host is the policy key whose active connection count this session owns.
 	host         string

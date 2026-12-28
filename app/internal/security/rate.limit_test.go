@@ -141,8 +141,8 @@ func TestRateLimitSharesIPv6Prefix(t *testing.T) {
 	}
 }
 
-// TestRateLimitDeniedRequestDoesNotConsumeOtherBuckets checks failed multi-policy
-// requests leave every other bucket unchanged.
+// TestRateLimitDeniedRequestDoesNotConsumeOtherBuckets checks the response codes
+// when the per-client and route policies are both enabled.
 func TestRateLimitDeniedRequestDoesNotConsumeOtherBuckets(t *testing.T) {
 	handler := RateLimit(1, 2, 1, 1, 0, 0, "/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	codes := make([]int, 0, 4)

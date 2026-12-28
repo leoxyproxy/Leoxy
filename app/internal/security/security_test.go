@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestAccessControl checks that network, method, path, and API-key policies reject independently.
+// TestAccessControl checks successful access and rejection for invalid keys, methods, and networks.
 func TestAccessControl(t *testing.T) {
 	handler, err := AccessControl([]string{"10.0.0.0/8"}, nil, []string{"GET"}, []string{"/api/*"}, []string{"secret"}, "", false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	if err != nil {

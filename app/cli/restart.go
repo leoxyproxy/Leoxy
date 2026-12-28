@@ -198,7 +198,7 @@ func forceAndConfirm(pid int) error {
 	return nil
 }
 
-// acquireLock uses exclusive file creation to serialize lifecycle commands and clears dead-owner locks.
+// acquireLock uses exclusive file creation to serialize concurrent restart commands and clears dead-owner locks.
 func acquireLock(path string) (func(), error) {
 	for attempt := 0; attempt < 2; attempt++ {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)

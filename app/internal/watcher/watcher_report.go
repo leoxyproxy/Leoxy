@@ -104,7 +104,7 @@ func directorySize(dir string) uint64 {
 	return size
 }
 
-// writeHeapProfile writes the current Go heap profile with owner-only file permissions.
+// writeHeapProfile writes the current Go heap profile; newly created files use owner-only permissions.
 func writeHeapProfile(path string) error {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {

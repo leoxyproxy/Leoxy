@@ -162,7 +162,7 @@ func Run() {
 		_, pattern := mux.Handler(r)
 		return pattern
 	}), trustedProxyCIDRs, cfg.Server.Logging.SkipPaths)
-	// Logger closes after the listener exits so buffered access records are flushed.
+	// The deferred close runs when Run returns and lets the logger drain queued records.
 	defer func() {
 		if err := common.CloseRequestLogger(requestLogger); err != nil {
 			log.Printf("close request logger: %v", err)

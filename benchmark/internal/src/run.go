@@ -149,8 +149,8 @@ func Run() int {
 	}
 
 	if len(latencies) > 0 {
-		// Requests interrupted by context cancellation are excluded by workers, so these percentiles
-		// cover completed responses and request errors with recorded timings.
+		// Requests cancelled during client.Do are excluded; body-read errors and completed responses
+		// retain their timings, as do other request errors that are recorded by the worker.
 		printLatencyHistogram(latencies)
 		fmt.Println("\nResponse time distribution:")
 		for _, p := range []float64{10, 25, 50, 75, 90, 95, 99, 99.9, 99.99} {
@@ -196,7 +196,7 @@ func Run() int {
 
 	code := 0
 	if failed > 0 {
-		// Any unexpected status or transport/read error makes the command report failure.
+		// Any status or transport/read error not accepted by -expect makes the command report failure.
 		code = 1
 	}
 

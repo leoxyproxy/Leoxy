@@ -1,4 +1,4 @@
-// This file tests TCP proxy forwarding, policy enforcement, and shutdown.
+// This file tests TCP proxy forwarding, upstream failure handling, and shutdown.
 package tcp
 
 import (

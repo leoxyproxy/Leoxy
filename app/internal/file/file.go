@@ -33,7 +33,7 @@ upstream:
 `
 
 // CreateConfig creates the config directory and writes the default file only when absent.
-// Existing configuration is preserved while its permissions are tightened.
+// Existing configuration is preserved while permission tightening is attempted.
 func CreateConfig() (err error) {
 	dir := filepath.Dir(ConfigPath)
 	if err := os.MkdirAll(dir, 0700); err != nil {

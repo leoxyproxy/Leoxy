@@ -122,7 +122,7 @@ func TestAPIKeyAcceptedAsHeaderOrBearer(t *testing.T) {
 	}
 }
 
-// TestDenyCIDRBlocksClient confirms deny networks take effect before authentication.
+// TestDenyCIDRBlocksClient checks denied source addresses receive a forbidden response.
 func TestDenyCIDRBlocksClient(t *testing.T) {
 	handler, err := AccessControl([]string(nil), []string{"192.0.2.0/24"}, nil, nil, nil, "", false, pasthrough())
 	if err != nil {
