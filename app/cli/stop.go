@@ -1,3 +1,4 @@
+// This file defines the CLI command that stops a running Leoxy server.
 package main
 
 import (
@@ -11,12 +12,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// stopCmd requests graceful shutdown, escalates if needed, and removes the PID file.
 var stopCmd = &cobra.Command{
 	Use:     "stop",
 	Short:   "Stop the server",
 	Long:    "Stop the background Leoxy process started with the start command.",
 	Example: "  leoxy stop",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// Validate the PID before sending signals so malformed files cannot target the CLI itself.
 		data, err := os.ReadFile(pidFile)
 		if err != nil {
 			return fmt.Errorf("server is not running")
@@ -30,6 +33,7 @@ var stopCmd = &cobra.Command{
 			return fmt.Errorf("invalid PID file")
 		}
 
+		// Try graceful termination first, then force termination if the platform or process requires it.
 		if err := platform.RequestStop(pid); err != nil {
 			if forceErr := platform.ForceStop(pid); forceErr != nil {
 				_ = os.Remove(pidFile)
