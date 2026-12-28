@@ -1,3 +1,4 @@
+// This file starts the benchmark command and returns its exit status.
 package main
 
 import (
@@ -7,5 +8,6 @@ import (
 )
 
 func main() {
+	// Preserve the benchmark runner's status as the command's process exit code.
 	os.Exit(benchmark.Run())
 }

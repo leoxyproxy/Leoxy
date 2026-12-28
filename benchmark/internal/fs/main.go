@@ -1,3 +1,4 @@
+// This file downloads heap profiles from the benchmark target to disk.
 package fs
 
 import (
@@ -17,6 +18,7 @@ func SaveHeapProf(client *http.Client, url, output string) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		// Avoid saving an error page as if it were a valid compressed profile.
 		return fmt.Errorf("pprof returned http %d", resp.StatusCode)
 	}
 
@@ -29,6 +31,7 @@ func SaveHeapProf(client *http.Client, url, output string) error {
 	}
 	defer file.Close()
 
+	// Stream the profile directly to disk to avoid keeping its full contents in memory.
 	_, err = io.Copy(file, resp.Body)
 	return err
 }
