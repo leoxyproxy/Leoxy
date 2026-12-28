@@ -51,8 +51,8 @@ func noWebhookRedirects(client *http.Client) *http.Client {
 	return &copy
 }
 
-// webhookClient builds a direct client that rejects DNS results outside public IP space.
-// It dials the validated IP itself to avoid resolving the hostname again after checking.
+// webhookClient builds a direct client that accepts only addresses passing publicWebhookIP's explicit checks.
+// It dials the checked IP itself to avoid resolving the hostname again after validation.
 func webhookClient(client *http.Client) *http.Client {
 	transport, ok := client.Transport.(*http.Transport)
 	if !ok {
@@ -71,7 +71,7 @@ func webhookClient(client *http.Client) *http.Client {
 		if err != nil {
 			return nil, err
 		}
-		// Reject the full answer set if any result is non-public, avoiding mixed public/private DNS answers.
+		// Reject the full answer set if any result fails publicWebhookIP's validity and address-class checks.
 		for _, ip := range ips {
 			if !publicWebhookIP(ip) {
 				return nil, fmt.Errorf("webhook destination resolves to a non-public address")
@@ -87,7 +87,7 @@ func webhookClient(client *http.Client) *http.Client {
 	return noWebhookRedirects(&copy)
 }
 
-// publicWebhookIP filters loopback, private, link-local, multicast, and unspecified addresses.
+// publicWebhookIP accepts valid global-unicast addresses excluding private, loopback, link-local, multicast, and unspecified addresses.
 func publicWebhookIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	return ip.IsValid() && ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsMulticast() && !ip.IsUnspecified()

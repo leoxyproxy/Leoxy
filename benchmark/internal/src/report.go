@@ -59,7 +59,7 @@ type memoryReport struct {
 	MallocAllocations   uint64 `json:"malloc_allocations"`
 }
 
-// reportTarget redacts URL credentials and query values before saving benchmark output.
+// reportTarget redacts credentials and query values from parseable URLs; unparseable targets are returned unchanged and may retain them.
 func reportTarget(target string) string {
 	parsed, err := url.Parse(target)
 	if err != nil {
