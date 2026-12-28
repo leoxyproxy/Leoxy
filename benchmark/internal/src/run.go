@@ -1,3 +1,4 @@
+// This file parses benchmark options, coordinates workers, and prints results.
 package benchmark
 
 import (
@@ -18,8 +19,9 @@ import (
 	"github.com/elrefai99/Leoxy/tools/internal/fs"
 )
 
-// run parses options, executes concurrent requests, and prints benchmark results.
+// Run validates benchmark options, executes concurrent requests, and prints and saves results.
 func Run() int {
+	// Register flags before parsing so repeated header flags and duration values use flag's standard syntax.
 	var headers headerFlags
 	target := flag.String("url", "", "Leoxy URL")
 	method := flag.String("method", http.MethodGet, "HTTP method")
@@ -45,6 +47,7 @@ func Run() int {
 		return 2
 	}
 
+	// A generated body size takes precedence over the literal body flag.
 	payload := []byte(*body)
 	if *bodySize > 0 {
 		payload = bytes.Repeat([]byte("a"), *bodySize)
@@ -68,6 +71,7 @@ func Run() int {
 			IdleConnTimeout:     90 * time.Second,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
+			// Keep redirect responses visible as benchmark results instead of following them.
 			return http.ErrUseLastResponse
 		},
 	}
@@ -77,6 +81,7 @@ func Run() int {
 	defer cancel()
 
 	var memBefore, memAfter runtime.MemStats
+	// Collect a clean baseline so reported allocation totals reflect this run's client work.
 	runtime.GC()
 	runtime.ReadMemStats(&memBefore)
 
@@ -92,6 +97,7 @@ func Run() int {
 			worker(ctx, client, cfg, &attempts, out)
 		}(&results[i])
 	}
+	// Workers own separate result slots; wait before reading or merging those slices and maps.
 	wg.Wait()
 	elapsed := time.Since(start)
 	runtime.ReadMemStats(&memAfter)
@@ -106,6 +112,7 @@ func Run() int {
 		latencies = append(latencies, results[i].latencies...)
 		totalBytes += results[i].bytes
 	}
+	// Sorting once supports nearest-rank percentiles and a stable maximum lookup below.
 	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
 
 	var total, okCount, failed uint64
@@ -119,6 +126,7 @@ func Run() int {
 			failed += count
 		}
 	}
+	// Sort status codes for deterministic terminal and report output.
 	sort.Ints(codes)
 
 	fmt.Println("\n========== Leoxy Network ==========")
@@ -141,6 +149,8 @@ func Run() int {
 	}
 
 	if len(latencies) > 0 {
+		// Requests interrupted by context cancellation are excluded by workers, so these percentiles
+		// cover completed responses and request errors with recorded timings.
 		printLatencyHistogram(latencies)
 		fmt.Println("\nResponse time distribution:")
 		for _, p := range []float64{10, 25, 50, 75, 90, 95, 99, 99.9, 99.99} {
@@ -167,6 +177,7 @@ func Run() int {
 		},
 	}
 	if len(latencies) > 0 {
+		// Omit latency sections when no request produced a timing sample.
 		report.Histogram = latencyHistogram(latencies)
 		report.Latency = &latencyReport{
 			P50: percentile(latencies, 50), P95: percentile(latencies, 95),
@@ -185,11 +196,13 @@ func Run() int {
 
 	code := 0
 	if failed > 0 {
+		// Any unexpected status or transport/read error makes the command report failure.
 		code = 1
 	}
 
 	var profileErr error
 	if *pprofURL != "" {
+		// Profiling is an optional follow-up request; benchmark results are still saved if it fails.
 		if err := fs.SaveHeapProf(client, *pprofURL, *profileOut); err != nil {
 			fmt.Fprintf(os.Stderr, "Heap profile failed: %v\n", err)
 			profileErr = err
