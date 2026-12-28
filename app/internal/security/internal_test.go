@@ -1,3 +1,4 @@
+// Package security tests internal client access restrictions.
 package security
 
 import (
@@ -7,6 +8,7 @@ import (
 	"testing"
 )
 
+// TestInternalOnly checks loopback and CIDR access while rejecting public or forwarded requests.
 func TestInternalOnly(t *testing.T) {
 	_, internal, _ := net.ParseCIDR("10.0.0.0/8")
 	handler := InternalOnly([]*net.IPNet{internal}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))

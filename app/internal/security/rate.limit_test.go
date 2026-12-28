@@ -1,3 +1,4 @@
+// Package security tests local rate limit buckets and refill behavior.
 package security
 
 import (
@@ -7,6 +8,7 @@ import (
 	"time"
 )
 
+// statusOf sends a request from one remote address and returns its status and retry hint.
 func statusOf(handler http.Handler, remote string) (int, string) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = remote
@@ -15,6 +17,7 @@ func statusOf(handler http.Handler, remote string) (int, string) {
 	return response.Code, response.Header().Get("Retry-After")
 }
 
+// TestRateLimitRefillsOverTime checks rejected requests become eligible after token refill.
 func TestRateLimitRefillsOverTime(t *testing.T) {
 	t.Parallel()
 	handler := RateLimit(60, 1, 0, 0, 0, 0, "/", pasthrough())
@@ -31,6 +34,7 @@ func TestRateLimitRefillsOverTime(t *testing.T) {
 	}
 }
 
+// TestRateLimitBucketsAreIsolatedPerIP ensures one client's traffic does not spend another's tokens.
 func TestRateLimitBucketsAreIsolatedPerIP(t *testing.T) {
 	handler := RateLimit(60, 1, 0, 0, 0, 0, "/", pasthrough())
 	for _, remote := range []string{"192.0.2.1:1", "192.0.2.2:1"} {
@@ -43,6 +47,7 @@ func TestRateLimitBucketsAreIsolatedPerIP(t *testing.T) {
 	}
 }
 
+// TestRateLimitRouteBucketsAreIsolatedPerClient checks route limits key each client separately.
 func TestRateLimitRouteBucketsAreIsolatedPerClient(t *testing.T) {
 	handler := RateLimit(0, 0, 60, 1, 0, 0, "/r", pasthrough())
 	if status, _ := statusOf(handler, "192.0.2.1:1"); status != http.StatusOK {
@@ -56,6 +61,7 @@ func TestRateLimitRouteBucketsAreIsolatedPerClient(t *testing.T) {
 	}
 }
 
+// TestRateLimitGlobalBucketIsSharedAcrossClients verifies the global policy uses one shared bucket.
 func TestRateLimitGlobalBucketIsSharedAcrossClients(t *testing.T) {
 	handler := RateLimit(0, 0, 0, 0, 60, 1, "global", pasthrough())
 	if status, _ := statusOf(handler, "192.0.2.1:1"); status != http.StatusOK {
@@ -66,6 +72,7 @@ func TestRateLimitGlobalBucketIsSharedAcrossClients(t *testing.T) {
 	}
 }
 
+// TestRateLimitDisabledWhenRatesAreZero confirms zero rates leave the handler unrestricted.
 func TestRateLimitDisabledWhenRatesAreZero(t *testing.T) {
 	handler := RateLimit(0, 0, 0, 0, 0, 0, "/", pasthrough())
 	for i := 0; i < 200; i++ {
@@ -75,6 +82,8 @@ func TestRateLimitDisabledWhenRatesAreZero(t *testing.T) {
 	}
 }
 
+// TestDeniedRequestDoesNotConsumeOtherBuckets checks a later limit rejection does not
+// commit deductions from buckets that would otherwise allow the request.
 func TestDeniedRequestDoesNotConsumeOtherBuckets(t *testing.T) {
 	t.Parallel()
 	handler := RateLimit(1, 2, 60, 1, 0, 0, "/r", pasthrough())
@@ -90,6 +99,8 @@ func TestDeniedRequestDoesNotConsumeOtherBuckets(t *testing.T) {
 	}
 }
 
+// TestRateLimitDoesNotSerializeRequests verifies the limiter releases its lock
+// before calling the downstream handler.
 func TestRateLimitDoesNotSerializeRequests(t *testing.T) {
 	release := make(chan struct{})
 	entered := make(chan struct{}, 2)
@@ -110,6 +121,7 @@ func TestRateLimitDoesNotSerializeRequests(t *testing.T) {
 	close(release)
 }
 
+// TestRateLimitSharesIPv6Prefix confirms addresses in the same /64 share a client bucket.
 func TestRateLimitSharesIPv6Prefix(t *testing.T) {
 	handler := RateLimit(1, 1, 0, 0, 0, 0, "/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	first := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -129,6 +141,8 @@ func TestRateLimitSharesIPv6Prefix(t *testing.T) {
 	}
 }
 
+// TestRateLimitDeniedRequestDoesNotConsumeOtherBuckets checks failed multi-policy
+// requests leave every other bucket unchanged.
 func TestRateLimitDeniedRequestDoesNotConsumeOtherBuckets(t *testing.T) {
 	handler := RateLimit(1, 2, 1, 1, 0, 0, "/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	codes := make([]int, 0, 4)
@@ -142,6 +156,7 @@ func TestRateLimitDeniedRequestDoesNotConsumeOtherBuckets(t *testing.T) {
 	}
 }
 
+// TestRateLimitIsolatesClients verifies separate IPv4 clients each receive an initial token.
 func TestRateLimitIsolatesClients(t *testing.T) {
 	handler := RateLimit(1, 1, 0, 0, 0, 0, "/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	for _, remote := range []string{"192.0.2.1:1", "192.0.2.2:1"} {

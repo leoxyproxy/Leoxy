@@ -1,3 +1,4 @@
+// Package security provides Redis-backed request rate limiting.
 package security
 
 import (
@@ -13,13 +14,16 @@ import (
 	"time"
 )
 
+// redisTimeout bounds each Redis connection operation before the limiter applies its fallback policy.
 const redisTimeout = time.Second
 
+// redisConn couples a network connection with the buffered RESP reader for replies.
 type redisConn struct {
 	net.Conn
 	reader *bufio.Reader
 }
 
+// RedisLimiter holds Redis connection settings and a bounded pool of reusable connections.
 type RedisLimiter struct {
 	addr      string
 	password  string
@@ -29,6 +33,8 @@ type RedisLimiter struct {
 	pool      chan *redisConn
 }
 
+// redisTokenBucketScript refills and consumes a bucket in one Redis operation.
+// Server-side execution prevents concurrent clients from racing bucket updates.
 const redisTokenBucketScript = `local time = redis.call('TIME')
 local now = tonumber(time[1]) + tonumber(time[2]) / 1000000
 local rate = tonumber(ARGV[1]) / 60
@@ -46,18 +52,23 @@ redis.call('HSET', KEYS[1], 'tokens', tokens, 'updated', now)
 redis.call('EXPIRE', KEYS[1], math.max(1, math.ceil(burst * 120 / tonumber(ARGV[1]))))
 return allowed`
 
+// NewRedisLimiter creates a limiter that connects to Redis without TLS.
 func NewRedisLimiter(connect uint, addr, password string, database int) *RedisLimiter {
 	return newRedisLimiter(connect, addr, password, database, false)
 }
 
+// newRedisLimiter initializes connection settings and sizes the idle pool.
 func newRedisLimiter(connect uint, addr, password string, database int, useTLS bool) *RedisLimiter {
 	return &RedisLimiter{addr: addr, password: password, database: database, tls: useTLS, pool: make(chan *redisConn, connect)}
 }
 
+// RedisRateLimit applies a fixed-window Redis counter and fails closed on store errors.
 func RedisRateLimit(connect uint, addr, password string, database, limit int, key string, next http.Handler) http.Handler {
 	return RedisRateLimitWithFailOpen(connect, addr, password, database, limit, key, false, next)
 }
 
+// RedisRateLimitWithFailOpen applies a fixed-window limit and can serve requests
+// when Redis is unavailable; a blank address or nonpositive limit disables it.
 func RedisRateLimitWithFailOpen(connect uint, addr, password string, database, limit int, key string, failOpen bool, next http.Handler) http.Handler {
 	if strings.TrimSpace(addr) == "" || limit <= 0 {
 		return next
@@ -82,10 +93,13 @@ func RedisRateLimitWithFailOpen(connect uint, addr, password string, database, l
 	})
 }
 
+// RedisTokenBucketRateLimit applies a distributed token bucket over plain Redis.
 func RedisTokenBucketRateLimit(connect uint, addr, password string, database, limit, burst int, key string, failOpen bool, next http.Handler) http.Handler {
 	return RedisTokenBucketRateLimitWithTLS(connect, addr, password, database, false, limit, burst, key, failOpen, next)
 }
 
+// RedisTokenBucketRateLimitWithTLS applies a distributed token bucket and can
+// fall back to a process-local limiter when Redis is unavailable.
 func RedisTokenBucketRateLimitWithTLS(connect uint, addr, password string, database int, useTLS bool, limit, burst int, key string, failOpen bool, next http.Handler) http.Handler {
 	localFallback := RateLimit(0, 0, 0, 0, limit, burst, key, next)
 	if strings.TrimSpace(addr) == "" || limit <= 0 {
@@ -114,6 +128,8 @@ func RedisTokenBucketRateLimitWithTLS(connect uint, addr, password string, datab
 	})
 }
 
+// AllowTokenBucket evaluates one atomic Redis bucket update and returns the
+// connection to the pool only after a complete successful exchange.
 func (limiter *RedisLimiter) AllowTokenBucket(key string, rate, burst int) (bool, error) {
 	conn, err := limiter.acquire()
 	if err != nil {
@@ -148,6 +164,7 @@ func (limiter *RedisLimiter) AllowTokenBucket(key string, rate, burst int) (bool
 	return result == 1, nil
 }
 
+// Allow increments a fixed-window counter and reports whether it remains within limit.
 func (limiter *RedisLimiter) Allow(key string, limit int) (bool, error) {
 	conn, err := limiter.acquire()
 	if err != nil {
@@ -166,6 +183,8 @@ func (limiter *RedisLimiter) Allow(key string, limit int) (bool, error) {
 	return count <= int64(limit), nil
 }
 
+// acquire reuses an idle connection or dials and initializes a new one. TLS
+// connections enforce TLS 1.2 or newer even when a custom config is supplied.
 func (limiter *RedisLimiter) acquire() (*redisConn, error) {
 	select {
 	case conn := <-limiter.pool:
@@ -198,6 +217,7 @@ func (limiter *RedisLimiter) acquire() (*redisConn, error) {
 	return conn, nil
 }
 
+// setup authenticates the connection and selects a non-default Redis database.
 func (conn *redisConn) setup(password string, database int) error {
 	if password != "" {
 		if _, err := conn.do("AUTH", password); err != nil {
@@ -212,6 +232,8 @@ func (conn *redisConn) setup(password string, database int) error {
 	return nil
 }
 
+// increment sends the fixed-window increment and expiry together, then reads
+// both replies so the connection remains synchronized for reuse.
 func (conn *redisConn) increment(key string) (int64, error) {
 	if err := conn.SetDeadline(time.Now().Add(redisTimeout)); err != nil {
 		return 0, err
@@ -229,6 +251,7 @@ func (conn *redisConn) increment(key string) (int64, error) {
 	return count, nil
 }
 
+// do sends one RESP command and reads its reply under a bounded deadline.
 func (conn *redisConn) do(parts ...string) (int64, error) {
 	if err := conn.SetDeadline(time.Now().Add(redisTimeout)); err != nil {
 		return 0, err
@@ -239,6 +262,7 @@ func (conn *redisConn) do(parts ...string) (int64, error) {
 	return conn.reply()
 }
 
+// send encodes commands using Redis' RESP array and bulk-string format.
 func (conn *redisConn) send(commands ...[]string) error {
 	var buffer bytes.Buffer
 	for _, parts := range commands {
@@ -251,6 +275,7 @@ func (conn *redisConn) send(commands ...[]string) error {
 	return err
 }
 
+// reply reads the supported integer, simple-string, and error RESP reply forms.
 func (conn *redisConn) reply() (int64, error) {
 	line, err := conn.reader.ReadString('\n')
 	if err != nil {

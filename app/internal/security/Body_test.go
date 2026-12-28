@@ -1,3 +1,4 @@
+// Package security tests request body size and trailer handling.
 package security
 
 import (
@@ -10,6 +11,7 @@ import (
 	"testing/iotest"
 )
 
+// TestBodyRejectsOversizedRequest ensures a declared body over the limit never reaches the handler.
 func TestBodyRejectsOversizedRequest(t *testing.T) {
 	handler := Body(1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("next handler should not be called")
@@ -25,6 +27,7 @@ func TestBodyRejectsOversizedRequest(t *testing.T) {
 	}
 }
 
+// TestBodyAllowsRequestWithinLimit verifies ordinary request bodies continue to the next handler.
 func TestBodyAllowsRequestWithinLimit(t *testing.T) {
 	called := false
 	handler := Body(1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +47,8 @@ func TestBodyAllowsRequestWithinLimit(t *testing.T) {
 	}
 }
 
+// TestBodyRejectsOversizedUnknownLengthBeforeCallingNext checks streamed input
+// is fully size-checked before downstream code is invoked.
 func TestBodyRejectsOversizedUnknownLengthBeforeCallingNext(t *testing.T) {
 	called := false
 	handler := Body(1, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -61,6 +66,8 @@ func TestBodyRejectsOversizedUnknownLengthBeforeCallingNext(t *testing.T) {
 	}
 }
 
+// TestBodyRejectsUnreadableUnknownLengthBeforeCallingNext distinguishes body read
+// failures from size-limit failures and prevents dispatch after either failure.
 func TestBodyRejectsUnreadableUnknownLengthBeforeCallingNext(t *testing.T) {
 	called := false
 	handler := Body(1, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -78,6 +85,8 @@ func TestBodyRejectsUnreadableUnknownLengthBeforeCallingNext(t *testing.T) {
 	}
 }
 
+// TestBodyPreservesUnknownLengthWhenTrailersPresent verifies buffering does not
+// change unknown ContentLength when request trailers must remain available.
 func TestBodyPreservesUnknownLengthWhenTrailersPresent(t *testing.T) {
 	for _, test := range []struct {
 		name string

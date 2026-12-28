@@ -1,3 +1,4 @@
+// Package security provides HTTP request body size enforcement.
 package security
 
 import (
@@ -7,6 +8,9 @@ import (
 	"net/http"
 )
 
+// Body limits request bodies to limitMB mebibytes. Unknown-length bodies are
+// buffered and checked before the next handler runs so oversized uploads cannot
+// partially reach application code.
 func Body(limitMB int, next http.Handler) http.Handler {
 	if limitMB <= 0 {
 		return next
@@ -20,6 +24,8 @@ func Body(limitMB int, next http.Handler) http.Handler {
 		}
 		if r.Body != nil && r.Body != http.NoBody {
 			if r.ContentLength < 0 {
+				// Buffer unknown-length bodies to detect oversize input before dispatch
+				// and to replay the checked bytes to the next handler.
 				body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 				if err != nil {
 					var maxBytesError *http.MaxBytesError
@@ -32,6 +38,8 @@ func Body(limitMB int, next http.Handler) http.Handler {
 				}
 				_ = r.Body.Close()
 				r.Body = io.NopCloser(bytes.NewReader(body))
+				// Preserve unknown length when trailers exist because downstream code
+				// still needs the request to retain trailer semantics.
 				if len(r.Trailer) == 0 {
 					r.ContentLength = int64(len(body))
 				}
