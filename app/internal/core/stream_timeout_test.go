@@ -1,3 +1,4 @@
+// This file tests HTTP stream timeout behavior for request bodies and upgraded connections.
 package core
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/elrefai99/Leoxy/app/internal/file"
 )
 
+// newStreamTestServer registers a test upstream with configurable server read and write timeouts.
 func newStreamTestServer(t *testing.T, upstream http.Handler, readTimeout, writeTimeout time.Duration) *httptest.Server {
 	t.Helper()
 	backend := httptest.NewServer(upstream)
@@ -35,6 +37,7 @@ func newStreamTestServer(t *testing.T, upstream http.Handler, readTimeout, write
 	return server
 }
 
+// TestRegisterHTTPIncompleteKnownLengthBodyHonorsReadTimeout ensures stalled fixed-length uploads are closed.
 func TestRegisterHTTPIncompleteKnownLengthBodyHonorsReadTimeout(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -74,6 +77,7 @@ func TestRegisterHTTPIncompleteKnownLengthBodyHonorsReadTimeout(t *testing.T) {
 	}
 }
 
+// TestRegisterHTTPIncompleteChunkedBodyHonorsReadTimeout ensures stalled chunked uploads also time out.
 func TestRegisterHTTPIncompleteChunkedBodyHonorsReadTimeout(t *testing.T) {
 	server := newStreamTestServer(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("upstream received an incomplete chunked body")
@@ -95,6 +99,7 @@ func TestRegisterHTTPIncompleteChunkedBodyHonorsReadTimeout(t *testing.T) {
 	}
 }
 
+// TestRegisterHTTPSSEContinuesBeyondWriteTimeout verifies streaming responses survive the normal write deadline.
 func TestRegisterHTTPSSEContinuesBeyondWriteTimeout(t *testing.T) {
 	server := newStreamTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -127,6 +132,7 @@ func TestRegisterHTTPSSEContinuesBeyondWriteTimeout(t *testing.T) {
 	}
 }
 
+// TestRegisterHTTPSuccessfulWebSocketUpgradeOutlivesWriteTimeout checks upgraded connections remain open for traffic.
 func TestRegisterHTTPSuccessfulWebSocketUpgradeOutlivesWriteTimeout(t *testing.T) {
 	server := newStreamTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hijacker, ok := w.(http.Hijacker)
@@ -194,6 +200,7 @@ func TestRegisterHTTPSuccessfulWebSocketUpgradeOutlivesWriteTimeout(t *testing.T
 	}
 }
 
+// TestRegisterHTTPRejectedWebSocketUpgradeReturnsUpstreamResponse checks rejected upgrades preserve the backend response.
 func TestRegisterHTTPRejectedWebSocketUpgradeReturnsUpstreamResponse(t *testing.T) {
 	server := newStreamTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "upgrade rejected", http.StatusBadRequest)
@@ -218,6 +225,7 @@ func TestRegisterHTTPRejectedWebSocketUpgradeReturnsUpstreamResponse(t *testing.
 	}
 }
 
+// TestRegisterHTTPMaxBodyLimitWithStreamingHeaders confirms body limits still apply to streaming requests.
 func TestRegisterHTTPMaxBodyLimitWithStreamingHeaders(t *testing.T) {
 	var upstreamRequests atomic.Int64
 	server := newStreamTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -246,6 +254,7 @@ func TestRegisterHTTPMaxBodyLimitWithStreamingHeaders(t *testing.T) {
 	}
 }
 
+// dialStreamTestServer opens a raw connection so tests can control request timing and framing.
 func dialStreamTestServer(t *testing.T, server *httptest.Server) net.Conn {
 	t.Helper()
 	target, err := url.Parse(server.URL)
