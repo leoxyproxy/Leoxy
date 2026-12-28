@@ -1,3 +1,4 @@
+// This file tests watcher threshold and cooldown behavior.
 package watcher
 
 import (
@@ -5,7 +6,9 @@ import (
 	"time"
 )
 
+// TestWatcherStep checks threshold crossing and cooldown timing for memory alerts.
 func TestWatcherStep(t *testing.T) {
+	// Exercise threshold crossings before, during, and after the cooldown period.
 	base := time.Unix(1000, 0)
 	breaches := 0
 	watcher := &Watcher{
@@ -20,6 +23,7 @@ func TestWatcherStep(t *testing.T) {
 		memory uint64
 		want   bool
 	}{
+		// A breach at the exact limit counts; subsequent breaches wait for cooldown expiry.
 		{"below limit", 0, 99, false},
 		{"first breach", time.Second, 100, true},
 		{"inside cooldown", 30 * time.Second, 200, false},

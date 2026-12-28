@@ -1,5 +1,6 @@
 //go:build windows
 
+// This file reads total physical memory through the Windows system API.
 package watcher
 
 import (
@@ -9,10 +10,12 @@ import (
 )
 
 var (
+	// These lazy system procedures avoid loading kernel32 until RAM is queried.
 	kernel32             = windows.NewLazySystemDLL("kernel32.dll")
 	globalMemoryStatusEx = kernel32.NewProc("GlobalMemoryStatusEx")
 )
 
+// memoryStatusEx mirrors the Windows MEMORYSTATUSEX structure layout.
 type memoryStatusEx struct {
 	Length               uint32
 	MemoryLoad           uint32
@@ -25,6 +28,7 @@ type memoryStatusEx struct {
 	AvailExtendedVirtual uint64
 }
 
+// totalRAMBytes returns Windows-reported physical memory, or zero if the API call fails.
 func totalRAMBytes() uint64 {
 	status := memoryStatusEx{Length: uint32(unsafe.Sizeof(memoryStatusEx{}))}
 	result, _, _ := globalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&status)))

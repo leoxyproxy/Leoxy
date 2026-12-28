@@ -1,3 +1,4 @@
+// This file tests report writing, heap profiles, and retention cleanup.
 package watcher
 
 import (
@@ -9,7 +10,9 @@ import (
 	"time"
 )
 
+// TestWriterWritesReportAndProfile verifies report contents and the generated heap profile path.
 func TestWriterWritesReportAndProfile(t *testing.T) {
+	// Verify the JSON fields, profile path, and existence of both generated artifacts.
 	root := t.TempDir()
 	dir := filepath.Join(root, "log")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -52,7 +55,9 @@ func TestWriterWritesReportAndProfile(t *testing.T) {
 	}
 }
 
+// TestPruneKeepsNewest checks retention removes older reports beyond the configured limit.
 func TestPruneKeepsNewest(t *testing.T) {
+	// Verify retention removes the oldest matching report and keeps the configured count.
 	dir := t.TempDir()
 	for i := 0; i < keepReports+5; i++ {
 		name := fmt.Sprintf("memory-report-%04d.json", i)
