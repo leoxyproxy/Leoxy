@@ -1,3 +1,4 @@
+// This file tests configuration loading, defaults, path normalization, and validation.
 package file
 
 import (
@@ -10,11 +11,13 @@ import (
 	"github.com/spf13/viper"
 )
 
+// config builds a minimal valid server configuration with the supplied upstreams.
 func config(upstreams ...Upstream) *ServerConfig {
 	cfg := &ServerConfig{Upstream: upstreams}
 	return cfg
 }
 
+// TestValidateAcceptsSimpleConfig verifies that a basic HTTP upstream passes validation.
 func TestValidateAcceptsSimpleConfig(t *testing.T) {
 	cfg := config(Upstream{Name: "app", Path: "/api", ServerURL: "http://localhost:3000"})
 	if err := Validate(cfg); err != nil {
@@ -22,6 +25,7 @@ func TestValidateAcceptsSimpleConfig(t *testing.T) {
 	}
 }
 
+// TestValidateRejectsReservedAndDuplicatePaths checks built-in paths and route collisions are rejected.
 func TestValidateRejectsReservedAndDuplicatePaths(t *testing.T) {
 	cfg := config(
 		Upstream{Name: "a", Path: "/metrics", ServerURL: "http://localhost:1"},
@@ -34,6 +38,7 @@ func TestValidateRejectsReservedAndDuplicatePaths(t *testing.T) {
 	}
 }
 
+// TestValidateRequiresTLSForMTLS ensures mutual TLS cannot be enabled without server and client certificates.
 func TestValidateRequiresTLSForMTLS(t *testing.T) {
 	cfg := config()
 	cfg.Server.Security.RequireMTLS = true
@@ -42,6 +47,7 @@ func TestValidateRequiresTLSForMTLS(t *testing.T) {
 	}
 }
 
+// TestValidateRejectsShortJWTSecretAndBadCIDR checks secret length and CIDR syntax validation.
 func TestValidateRejectsShortJWTSecretAndBadCIDR(t *testing.T) {
 	cfg := config()
 	cfg.Server.Security.JWTSecret = "short"
@@ -51,6 +57,7 @@ func TestValidateRejectsShortJWTSecretAndBadCIDR(t *testing.T) {
 	}
 }
 
+// TestValidateRejectsNegativeUpstreamRateLimit rejects invalid negative limits in route security settings.
 func TestValidateRejectsNegativeUpstreamRateLimit(t *testing.T) {
 	cfg := config(Upstream{
 		Name:      "frontend",
@@ -63,6 +70,7 @@ func TestValidateRejectsNegativeUpstreamRateLimit(t *testing.T) {
 	}
 }
 
+// TestValidateRejectsInvalidStreamTargets checks TCP and UDP targets require valid host and port pairs.
 func TestValidateRejectsInvalidStreamTargets(t *testing.T) {
 	for _, protocol := range []string{"tcp", "udp"} {
 		t.Run(protocol, func(t *testing.T) {
@@ -79,6 +87,7 @@ func TestValidateRejectsInvalidStreamTargets(t *testing.T) {
 	}
 }
 
+// TestLoadRateLimitPolicies verifies defaults and environment overrides for rate limit settings.
 func TestLoadRateLimitPolicies(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -189,6 +198,7 @@ upstream:
 	}
 }
 
+// TestCreateConfigSetsGlobalRateLimitDefaults checks the generated YAML includes baseline global limits.
 func TestCreateConfigSetsGlobalRateLimitDefaults(t *testing.T) {
 	oldPath, oldConfig := ConfigPath, Config
 	ConfigPath = filepath.Join(t.TempDir(), "leoxy", "config.yaml")
@@ -213,6 +223,7 @@ func TestCreateConfigSetsGlobalRateLimitDefaults(t *testing.T) {
 	}
 }
 
+// TestNormalizePath covers empty values, missing leading slashes, and trailing slash removal.
 func TestNormalizePath(t *testing.T) {
 	cases := map[string]string{"": "/", "api": "/api", "/api/": "/api", "/": "/", "//": "/"}
 	for input, want := range cases {
@@ -221,6 +232,7 @@ func TestNormalizePath(t *testing.T) {
 		}
 	}
 }
+// TestValidateRejectsRootSkipPath checks validation rejects the root path in logging skip paths.
 func TestValidateRejectsRootSkipPath(t *testing.T) {
 	cfg := config()
 	cfg.Server.Logging.SkipPaths = []string{"/"}

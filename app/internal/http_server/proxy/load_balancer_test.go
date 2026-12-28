@@ -1,3 +1,4 @@
+// This file tests backend selection, failover, forwarding, and streaming behavior.
 package proxy
 
 import (
@@ -14,6 +15,7 @@ import (
 	"time"
 )
 
+// countedBackend starts a successful local upstream and records requests it serves.
 func countedBackend(t *testing.T, counter *atomic.Int64) *url.URL {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,6 +30,7 @@ func countedBackend(t *testing.T, counter *atomic.Int64) *url.URL {
 	return target
 }
 
+// deadBackend returns a URL whose local listener has already been closed.
 func deadBackend(t *testing.T) *url.URL {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
@@ -39,12 +42,14 @@ func deadBackend(t *testing.T) *url.URL {
 	return target
 }
 
+// statusFor sends a minimal request through handler and returns its HTTP status.
 func statusFor(handler http.Handler, method string) int {
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(method, "/", nil))
 	return response.Code
 }
 
+// TestRoundRobinDistributesEvenly checks sequential requests are split equally across live targets.
 func TestRoundRobinDistributesEvenly(t *testing.T) {
 	counters := make([]atomic.Int64, 3)
 	targets := make([]*url.URL, 3)
@@ -66,6 +71,7 @@ func TestRoundRobinDistributesEvenly(t *testing.T) {
 	}
 }
 
+// TestGetFailsOverToHealthyBackend checks a failed target is skipped after a safe GET retry.
 func TestGetFailsOverToHealthyBackend(t *testing.T) {
 	var alive atomic.Int64
 	targets := []*url.URL{deadBackend(t), countedBackend(t, &alive)}
@@ -81,6 +87,7 @@ func TestGetFailsOverToHealthyBackend(t *testing.T) {
 	}
 }
 
+// TestPostToDeadBackendRetriesAfterDialFailure allows POST retry only when the initial dial fails.
 func TestPostToDeadBackendRetriesAfterDialFailure(t *testing.T) {
 	var alive atomic.Int64
 	targets := []*url.URL{deadBackend(t), countedBackend(t, &alive)}
@@ -96,6 +103,7 @@ func TestPostToDeadBackendRetriesAfterDialFailure(t *testing.T) {
 	}
 }
 
+// TestAllBackendsDownReturnsBadGateway checks exhausted target failures map to HTTP 502.
 func TestAllBackendsDownReturnsBadGateway(t *testing.T) {
 	handler := LoadBalancedProxyHandler("/", []*url.URL{deadBackend(t), deadBackend(t)}, false)
 
@@ -104,6 +112,7 @@ func TestAllBackendsDownReturnsBadGateway(t *testing.T) {
 	}
 }
 
+// TestForwardedHeadersIgnoreClientSpoofing ensures client-supplied identity headers are replaced.
 func TestForwardedHeadersIgnoreClientSpoofing(t *testing.T) {
 	seen := make(chan http.Header, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -140,6 +149,7 @@ func TestForwardedHeadersIgnoreClientSpoofing(t *testing.T) {
 	}
 }
 
+// TestProxyPreservesBrowserResponseHeadersAndCompressedBody checks transparent delivery of asset metadata and gzip bytes.
 func TestProxyPreservesBrowserResponseHeadersAndCompressedBody(t *testing.T) {
 	var compressed strings.Builder
 	writer := gzip.NewWriter(&compressed)
@@ -202,6 +212,7 @@ func TestProxyPreservesBrowserResponseHeadersAndCompressedBody(t *testing.T) {
 	}
 }
 
+// TestProxyStreamsResponseBeforeUpstreamCompletes verifies flushed event data reaches the client immediately.
 func TestProxyStreamsResponseBeforeUpstreamCompletes(t *testing.T) {
 	release := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -241,6 +252,7 @@ func TestProxyStreamsResponseBeforeUpstreamCompletes(t *testing.T) {
 	close(release)
 }
 
+// TestStreamingResponseOutlivesServerWriteTimeout checks event streams continue past the ordinary write deadline.
 func TestStreamingResponseOutlivesServerWriteTimeout(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -284,6 +296,7 @@ func TestStreamingResponseOutlivesServerWriteTimeout(t *testing.T) {
 	}
 }
 
+// TestProxyPreservesRedirectLocation ensures upstream redirect status and Location are passed through.
 func TestProxyPreservesRedirectLocation(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusFound)
@@ -299,6 +312,7 @@ func TestProxyPreservesRedirectLocation(t *testing.T) {
 		t.Fatalf("response = %d, Location = %q", response.Code, response.Header().Get("Location"))
 	}
 }
+// TestPickTargetIsEvenAcrossHealthyTargets checks balance with healthy, partly down, and fully down sets.
 func TestPickTargetIsEvenAcrossHealthyTargets(t *testing.T) {
 	targets := []*url.URL{
 		{Scheme: "http", Host: "one"},
@@ -341,6 +355,7 @@ func TestPickTargetIsEvenAcrossHealthyTargets(t *testing.T) {
 	}
 }
 
+// TestProxyReturns413OnMaxBytesError verifies request-size failures retain their 413 response.
 func TestProxyReturns413OnMaxBytesError(t *testing.T) {
 	p := NewLoadBalancedProxy([]*url.URL{{Scheme: "http", Host: "one"}}, false)
 	response := httptest.NewRecorder()

@@ -1,3 +1,4 @@
+// This file builds benchmark HTTP requests and runs them concurrently.
 package benchmark
 
 import (
@@ -21,6 +22,7 @@ func newRequest(ctx context.Context, cfg config) (*http.Request, error) {
 		return nil, err
 	}
 	if cfg.chunked && len(cfg.payload) > 0 {
+		// A negative content length tells net/http to stream the body with chunked encoding.
 		req.Body = io.NopCloser(bytes.NewReader(cfg.payload))
 		req.ContentLength = -1
 		req.GetBody = nil
@@ -30,6 +32,7 @@ func newRequest(ctx context.Context, cfg config) (*http.Request, error) {
 		key = strings.TrimSpace(key)
 		value = strings.TrimSpace(value)
 		if strings.EqualFold(key, "Host") {
+			// Host is a request field in net/http, not a normal entry in Header.
 			req.Host = value
 			continue
 		}
@@ -41,6 +44,7 @@ func newRequest(ctx context.Context, cfg config) (*http.Request, error) {
 // worker sends requests until the shared context expires or the request limit is reached.
 func worker(ctx context.Context, client *http.Client, cfg config, attempts *atomic.Int64, out *result) {
 	for ctx.Err() == nil {
+		// The atomic reservation keeps concurrent workers from exceeding the shared request cap.
 		if cfg.limit > 0 && attempts.Add(1) > cfg.limit {
 			return
 		}
@@ -59,6 +63,7 @@ func worker(ctx context.Context, client *http.Client, cfg config, attempts *atom
 			out.latencies = append(out.latencies, time.Since(start))
 			continue
 		}
+		// Drain responses so connections can be reused and count transferred body bytes.
 		n, readErr := io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 		out.latencies = append(out.latencies, time.Since(start))

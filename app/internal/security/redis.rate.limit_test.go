@@ -1,3 +1,4 @@
+// Package security tests Redis rate limiting, TLS, and fail-open behavior.
 package security
 
 import (
@@ -17,6 +18,7 @@ import (
 	"testing"
 )
 
+// TestRedisTokenBucketRateLimit checks allowed and rejected requests against a fake Redis service.
 func TestRedisTokenBucketRateLimit(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -54,6 +56,7 @@ func TestRedisTokenBucketRateLimit(t *testing.T) {
 	}
 }
 
+// TestRedisTLSConnection verifies TLS setup, authentication, and token-bucket EVAL commands.
 func TestRedisTLSConnection(t *testing.T) {
 	certificateServer := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer certificateServer.Close()
@@ -118,6 +121,8 @@ func TestRedisTLSConnection(t *testing.T) {
 	}
 }
 
+// TestRedisTokenBucketFailOpenUsesLocalBucket checks Redis errors switch to the local limiter
+// while preserving its burst enforcement.
 func TestRedisTokenBucketFailOpenUsesLocalBucket(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -138,6 +143,7 @@ func TestRedisTokenBucketFailOpenUsesLocalBucket(t *testing.T) {
 	}
 }
 
+// serveFakeRedis accepts test connections and validates each token-bucket command before replying.
 func serveFakeRedis(listener net.Listener, requests *atomic.Int64, errors chan<- error) {
 	for {
 		conn, err := listener.Accept()
@@ -185,6 +191,7 @@ func serveFakeRedis(listener net.Listener, requests *atomic.Int64, errors chan<-
 	}
 }
 
+// readRedisCommand decodes a RESP array of bulk strings from a client connection.
 func readRedisCommand(reader *bufio.Reader) ([]string, error) {
 	line, err := reader.ReadString('\n')
 	if err != nil {

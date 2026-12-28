@@ -1,3 +1,4 @@
+// This file tests UDP proxy relaying, client sessions, and shutdown.
 package udp
 
 import (
@@ -8,6 +9,7 @@ import (
 	"time"
 )
 
+// startEcho runs a local UDP server that returns each datagram to its sender.
 func startEcho(t *testing.T) string {
 	t.Helper()
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
@@ -35,6 +37,7 @@ func startEcho(t *testing.T) string {
 	return conn.LocalAddr().String()
 }
 
+// startProxy launches the UDP proxy and returns its address plus shutdown handles.
 func startProxy(t *testing.T, target string) (*net.UDPAddr, func(), <-chan error) {
 	t.Helper()
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
@@ -50,6 +53,7 @@ func startProxy(t *testing.T, target string) (*net.UDPAddr, func(), <-chan error
 	return conn.LocalAddr().(*net.UDPAddr), stop, errs
 }
 
+// roundTrip sends one payload and waits for the matching echoed datagram.
 func roundTrip(client *net.UDPConn, payload string) (string, error) {
 	if err := client.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		return "", err
@@ -65,6 +69,7 @@ func roundTrip(client *net.UDPConn, payload string) (string, error) {
 	return string(buffer[:n]), nil
 }
 
+// dial opens a test client socket and registers cleanup with the test.
 func dial(t *testing.T, proxy *net.UDPAddr) *net.UDPConn {
 	t.Helper()
 	client, err := net.DialUDP("udp", nil, proxy)
@@ -79,6 +84,7 @@ func dial(t *testing.T, proxy *net.UDPAddr) *net.UDPConn {
 	return client
 }
 
+// TestUDPProxyRelaysDatagrams verifies one client datagram reaches and returns from the upstream.
 func TestUDPProxyRelaysDatagrams(t *testing.T) {
 	proxy, _, _ := startProxy(t, startEcho(t))
 
@@ -91,6 +97,7 @@ func TestUDPProxyRelaysDatagrams(t *testing.T) {
 	}
 }
 
+// TestUDPProxyKeepsOneSessionPerClient verifies repeated echoed-payload round trips from one client.
 func TestUDPProxyKeepsOneSessionPerClient(t *testing.T) {
 	proxy, _, _ := startProxy(t, startEcho(t))
 	client := dial(t, proxy)
@@ -106,6 +113,7 @@ func TestUDPProxyKeepsOneSessionPerClient(t *testing.T) {
 	}
 }
 
+// TestUDPProxySeparatesClients verifies separate source sockets get independent reply paths.
 func TestUDPProxySeparatesClients(t *testing.T) {
 	proxy, _, _ := startProxy(t, startEcho(t))
 	first := dial(t, proxy)
@@ -124,6 +132,7 @@ func TestUDPProxySeparatesClients(t *testing.T) {
 	}
 }
 
+// TestUDPProxyStopsWhenDoneIsClosed verifies shutdown unblocks the listener and returns cleanly.
 func TestUDPProxyStopsWhenDoneIsClosed(t *testing.T) {
 	_, stop, errs := startProxy(t, startEcho(t))
 

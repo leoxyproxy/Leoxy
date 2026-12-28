@@ -1,3 +1,4 @@
+// This file tests readiness checks across groups of upstream targets.
 package health
 
 import (
@@ -7,6 +8,7 @@ import (
 	"testing"
 )
 
+// TestReadinessRequiresOneAvailableTargetPerGroup covers success, unavailable, and empty groups.
 func TestReadinessRequiresOneAvailableTargetPerGroup(t *testing.T) {
 	available := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -19,6 +21,7 @@ func TestReadinessRequiresOneAvailableTargetPerGroup(t *testing.T) {
 	availableURL, _ := url.Parse(available.URL)
 	failedURL, _ := url.Parse(failed.URL)
 
+	// Readiness succeeds when any target in every group responds below a server error.
 	tests := []struct {
 		name   string
 		groups [][]*url.URL

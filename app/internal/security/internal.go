@@ -1,3 +1,4 @@
+// Package security provides checks that restrict requests to internal clients.
 package security
 
 import (
@@ -5,8 +6,11 @@ import (
 	"net/http"
 )
 
+// forwardingHeaders identify requests that must not be treated as direct internal connections.
 var forwardingHeaders = []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Forwarded", "CF-Connecting-IP"}
 
+// InternalOnly hides the handler unless the socket peer is loopback or belongs
+// to an allowed CIDR; any forwarding header makes the request ineligible.
 func InternalOnly(cidrs []*net.IPNet, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !internalRequest(r, cidrs) {
@@ -17,6 +21,8 @@ func InternalOnly(cidrs []*net.IPNet, next http.Handler) http.Handler {
 	})
 }
 
+// internalRequest checks the direct peer and rejects forwarded requests before
+// trusting its address, preventing proxy headers from bypassing this gate.
 func internalRequest(r *http.Request, cidrs []*net.IPNet) bool {
 	for _, name := range forwardingHeaders {
 		if r.Header.Get(name) != "" {

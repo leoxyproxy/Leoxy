@@ -1,3 +1,4 @@
+// Package security tests JWT validation and related authentication checks.
 package security
 
 import (
@@ -11,14 +12,17 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// testSecret is long enough to satisfy the production JWT secret length check.
 const testSecret = "test-secret-that-is-at-least-32-bytes"
 
+// pasthrough is a successful downstream handler used to isolate auth decisions.
 func pasthrough() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 }
 
+// signToken creates a signed test token and marks token-construction failures fatal.
 func signToken(t *testing.T, method jwt.SigningMethod, secret string, claims jwt.MapClaims) string {
 	t.Helper()
 	token, err := jwt.NewWithClaims(method, claims).SignedString([]byte(secret))
@@ -28,6 +32,7 @@ func signToken(t *testing.T, method jwt.SigningMethod, secret string, claims jwt
 	return token
 }
 
+// codeFor sends one configured request and returns the access-control response status.
 func codeFor(handler http.Handler, remote string, configure func(*http.Request)) int {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = remote
@@ -39,6 +44,8 @@ func codeFor(handler http.Handler, remote string, configure func(*http.Request))
 	return response.Code
 }
 
+// TestJWTValidation covers accepted token forms and rejects invalid signatures,
+// claims, algorithms, and expiration states.
 func TestJWTValidation(t *testing.T) {
 	handler, err := AccessControlWithJWT(nil, nil, nil, nil, nil, testSecret, "leoxy", "api", false, pasthrough())
 	if err != nil {
@@ -88,6 +95,7 @@ func TestJWTValidation(t *testing.T) {
 	}
 }
 
+// TestAPIKeyAcceptedAsHeaderOrBearer checks the dedicated key header and bearer form.
 func TestAPIKeyAcceptedAsHeaderOrBearer(t *testing.T) {
 	handler, err := AccessControl(nil, nil, nil, nil, []string{"secret"}, "", false, pasthrough())
 	if err != nil {
@@ -114,6 +122,7 @@ func TestAPIKeyAcceptedAsHeaderOrBearer(t *testing.T) {
 	}
 }
 
+// TestDenyCIDRBlocksClient checks denied source addresses receive a forbidden response.
 func TestDenyCIDRBlocksClient(t *testing.T) {
 	handler, err := AccessControl([]string(nil), []string{"192.0.2.0/24"}, nil, nil, nil, "", false, pasthrough())
 	if err != nil {
@@ -128,6 +137,8 @@ func TestDenyCIDRBlocksClient(t *testing.T) {
 	}
 }
 
+// TestMethodCheckRunsBeforeAuthentication ensures a disallowed method gets a 405
+// even when the request also lacks credentials.
 func TestMethodCheckRunsBeforeAuthentication(t *testing.T) {
 	handler, err := AccessControl(nil, nil, []string{"GET"}, nil, []string{"k"}, "", false, pasthrough())
 	if err != nil {
@@ -145,6 +156,7 @@ func TestMethodCheckRunsBeforeAuthentication(t *testing.T) {
 	}
 }
 
+// TestAllowedPathsGlobDoesNotCrossSlash documents path.Match's single-segment wildcard behavior.
 func TestAllowedPathsGlobDoesNotCrossSlash(t *testing.T) {
 	handler, err := AccessControl(nil, nil, nil, []string{"/api/*"}, nil, "", false, pasthrough())
 	if err != nil {
@@ -171,6 +183,7 @@ func TestAllowedPathsGlobDoesNotCrossSlash(t *testing.T) {
 	}
 }
 
+// TestMTLSRequiresVerifiedClientCertificate rejects missing or unverified peer certificates.
 func TestMTLSRequiresVerifiedClientCertificate(t *testing.T) {
 	handler, err := AccessControlWithJWT(nil, nil, nil, nil, nil, "", "", "", true, pasthrough())
 	if err != nil {

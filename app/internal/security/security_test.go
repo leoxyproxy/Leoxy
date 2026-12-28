@@ -1,3 +1,4 @@
+// Package security tests access control, trusted proxy handling, and rate limits.
 package security
 
 import (
@@ -6,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestAccessControl checks successful access and rejection for invalid keys, methods, and networks.
 func TestAccessControl(t *testing.T) {
 	handler, err := AccessControl([]string{"10.0.0.0/8"}, nil, []string{"GET"}, []string{"/api/*"}, []string{"secret"}, "", false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	if err != nil {
@@ -35,6 +37,8 @@ func TestAccessControl(t *testing.T) {
 	}
 }
 
+// TestAccessControlDoesNotForwardLeoxyBearerAPIKey ensures only Leoxy's own
+// bearer key is stripped and unrelated upstream authorization survives.
 func TestAccessControlDoesNotForwardLeoxyBearerAPIKey(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -70,6 +74,8 @@ func TestAccessControlDoesNotForwardLeoxyBearerAPIKey(t *testing.T) {
 	}
 }
 
+// TestAccessControlIgnoresForgedClientIPHeaders verifies untrusted peers cannot
+// enter an allowlisted CIDR by supplying X-Real-IP.
 func TestAccessControlIgnoresForgedClientIPHeaders(t *testing.T) {
 	handler, err := AccessControl([]string{"10.0.0.0/8"}, nil, nil, nil, nil, "", false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	if err != nil {
@@ -85,6 +91,7 @@ func TestAccessControlIgnoresForgedClientIPHeaders(t *testing.T) {
 	}
 }
 
+// TestAccessControlPathMatching ensures a path glob matches the intended path only.
 func TestAccessControlPathMatching(t *testing.T) {
 	handler, err := AccessControl(nil, nil, nil, []string{"/admin"}, nil, "", false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	if err != nil {
@@ -108,6 +115,8 @@ func TestAccessControlPathMatching(t *testing.T) {
 	}
 }
 
+// TestAccessControlUsesTrustedProxyForwarding checks that trusted proxy chains
+// can supply the client address used by the allowlist.
 func TestAccessControlUsesTrustedProxyForwarding(t *testing.T) {
 	handler, err := AccessControl([]string{"10.0.0.0/8"}, nil, nil, nil, nil, "", false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }), "192.0.2.0/24")
 	if err != nil {
@@ -123,6 +132,7 @@ func TestAccessControlUsesTrustedProxyForwarding(t *testing.T) {
 	}
 }
 
+// TestRateLimitBurst verifies the configured burst is admitted before requests are rejected.
 func TestRateLimitBurst(t *testing.T) {
 	handler := RateLimit(1, 2, 0, 0, 0, 0, "/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	for i := 0; i < 2; i++ {

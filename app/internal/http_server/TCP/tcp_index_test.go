@@ -1,3 +1,4 @@
+// This file tests TCP proxy forwarding, upstream failure handling, and shutdown.
 package tcp
 
 import (
@@ -11,6 +12,7 @@ import (
 	"time"
 )
 
+// startEcho provides a concurrent local TCP upstream that copies each connection's bytes back.
 func startEcho(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -47,6 +49,7 @@ func startEcho(t *testing.T) string {
 	return listener.Addr().String()
 }
 
+// startProxy launches the TCP proxy and returns its address plus shutdown handles.
 func startProxy(t *testing.T, target string) (string, func(), <-chan error) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -62,6 +65,7 @@ func startProxy(t *testing.T, target string) (string, func(), <-chan error) {
 	return listener.Addr().String(), stop, errs
 }
 
+// TestTCPProxyRelaysData verifies bytes written by a client arrive back through the relay.
 func TestTCPProxyRelaysData(t *testing.T) {
 	proxyAddr, _, _ := startProxy(t, startEcho(t))
 
@@ -90,6 +94,7 @@ func TestTCPProxyRelaysData(t *testing.T) {
 	}
 }
 
+// TestTCPProxyHandlesParallelClients checks that independent client streams remain intact concurrently.
 func TestTCPProxyHandlesParallelClients(t *testing.T) {
 	proxyAddr, _, _ := startProxy(t, startEcho(t))
 
@@ -130,6 +135,7 @@ func TestTCPProxyHandlesParallelClients(t *testing.T) {
 	wg.Wait()
 }
 
+// TestTCPProxyClosesClientWhenUpstreamIsDown ensures a failed upstream dial does not hang the client.
 func TestTCPProxyClosesClientWhenUpstreamIsDown(t *testing.T) {
 	down, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -164,6 +170,7 @@ func TestTCPProxyClosesClientWhenUpstreamIsDown(t *testing.T) {
 	}
 }
 
+// TestTCPProxyStopsWhenDoneIsClosed verifies idle proxy shutdown exits its accept loop.
 func TestTCPProxyStopsWhenDoneIsClosed(t *testing.T) {
 	_, stop, errs := startProxy(t, startEcho(t))
 
@@ -179,6 +186,7 @@ func TestTCPProxyStopsWhenDoneIsClosed(t *testing.T) {
 	}
 }
 
+// TestTCPProxyStopsActiveConnectionsWhenDoneIsClosed verifies shutdown also closes established streams.
 func TestTCPProxyStopsActiveConnectionsWhenDoneIsClosed(t *testing.T) {
 	proxyAddr, stop, errs := startProxy(t, startEcho(t))
 	client, err := net.Dial("tcp", proxyAddr)

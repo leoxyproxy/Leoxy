@@ -1,3 +1,4 @@
+// Package security provides local per-client, per-route, and global rate limits.
 package security
 
 import (
@@ -10,18 +11,24 @@ import (
 	"github.com/elrefai99/Leoxy/app/internal/common"
 )
 
+// maxBuckets bounds local limiter state so unique clients cannot grow the map indefinitely.
 const maxBuckets = 100000
 
+// bucket stores remaining tokens and the timestamps used for refill and cleanup.
 type bucket struct {
 	tokens  float64
 	updated time.Time
 	fullAt  time.Time
 }
+
+// ILimit describes one independently keyed token-bucket policy.
 type ILimit struct {
 	rate, burst int
 	key         func(*http.Request) string
 }
 
+// RateLimit applies enabled per-client, per-route, and global limits. A request
+// consumes tokens from all configured buckets atomically or from none of them.
 func RateLimit(perIP, ipBurst, perRoute, routeBurst, global, globalBurst int, route string, next http.Handler, trustedProxyCIDRs ...[]*net.IPNet) http.Handler {
 	var trusted []*net.IPNet
 	if len(trustedProxyCIDRs) > 0 {
@@ -63,6 +70,7 @@ func RateLimit(perIP, ipBurst, perRoute, routeBurst, global, globalBurst int, ro
 		mutex.Lock()
 		defer mutex.Unlock()
 
+		// Reclaim stale buckets periodically, with a quicker sweep under pressure.
 		const sweepInterval = time.Second
 		if now.Sub(lastSweep) >= sweepInterval && (now.Sub(lastSweep) >= time.Minute || len(state) >= maxBuckets) {
 			for key, current := range state {
@@ -73,6 +81,8 @@ func RateLimit(perIP, ipBurst, perRoute, routeBurst, global, globalBurst int, ro
 			lastSweep = now
 		}
 
+		// Stage updates first: if any limit rejects this request, earlier buckets
+		// must not lose tokens as a side effect.
 		var updated [3]bucket
 		for i, l := range limits {
 			current, ok := state[keys[i]]
@@ -108,6 +118,7 @@ func RateLimit(perIP, ipBurst, perRoute, routeBurst, global, globalBurst int, ro
 	})
 }
 
+// limiterIP canonicalizes IPv4 addresses and groups IPv6 clients by /64 prefix.
 func limiterIP(value string) string {
 	ip := net.ParseIP(value)
 	if ip == nil {

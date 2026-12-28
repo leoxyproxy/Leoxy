@@ -1,3 +1,4 @@
+// This file provides shared HTTP transport, request scheme, and retry helpers.
 package shared
 
 import (
@@ -8,12 +9,16 @@ import (
 	"time"
 )
 
+// IsClosedError identifies the expected error returned after closing a network socket.
 func IsClosedError(err error) bool {
 	return errors.Is(err, net.ErrClosed)
 }
 
+// ProxyTransport is the shared upstream transport used by HTTP reverse proxies.
 var ProxyTransport = NewProxyTransport(10*time.Second, 60*time.Second)
 
+// NewProxyTransport builds a reusable transport that bounds connection setup and waiting for response headers.
+// A zero connect or response-header timeout disables that respective bound; response-body reads are not bounded here.
 func NewProxyTransport(connectTimeout, responseHeaderTimeout time.Duration) *http.Transport {
 	return &http.Transport{
 		Proxy: nil,
@@ -33,6 +38,7 @@ func NewProxyTransport(connectTimeout, responseHeaderTimeout time.Duration) *htt
 	}
 }
 
+// RequestScheme reports the scheme of the connection received by the proxy.
 func RequestScheme(r *http.Request) string {
 	if r.TLS != nil {
 		return "https"
@@ -40,6 +46,7 @@ func RequestScheme(r *http.Request) string {
 	return "http"
 }
 
+// RetryableMethod classifies GET, HEAD, OPTIONS, and TRACE as retryable based on method alone.
 func RetryableMethod(method string) bool {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:

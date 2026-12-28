@@ -1,5 +1,6 @@
 //go:build unix
 
+// This file tests waiting for a Unix process to stop.
 package core
 
 import (
@@ -9,6 +10,7 @@ import (
 	"time"
 )
 
+// TestWaitStopped checks timeout behavior for a live process and success after it exits.
 func TestWaitStopped(t *testing.T) {
 	process := exec.Command("sleep", "30")
 	if err := process.Start(); err != nil {

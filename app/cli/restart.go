@@ -1,3 +1,4 @@
+// This file defines the CLI restart command and its process coordination helpers.
 package main
 
 import (
@@ -17,11 +18,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// logPath and startupGrace control restart logging and the child startup check window.
 const (
 	logPath      = "leoxy/log/leoxy.log"
 	startupGrace = 2 * time.Second
 )
 
+// restartCmd serializes restart operations, stops the old process, and launches a replacement.
 var restartCmd = &cobra.Command{
 	Use:     "restart",
 	Short:   "Restart the server in the background",
@@ -83,6 +86,7 @@ var restartCmd = &cobra.Command{
 		signal.Ignore(os.Interrupt, syscall.SIGTERM)
 		defer signal.Reset(os.Interrupt, syscall.SIGTERM)
 
+		// Preserve the PID file if shutdown fails because it may still identify a live server.
 		if pid, running := currentServer(pidPath); running {
 			if err := stopServer(pid); err != nil {
 				// PID file intentionally kept: the process may still be alive.
@@ -95,6 +99,7 @@ var restartCmd = &cobra.Command{
 			return fmt.Errorf("write restart log header: %w", err)
 		}
 
+		// Launch the replacement with the same resolved executable and requested CLI paths.
 		process := exec.Command(executable, runArgs...)
 		process.Stdout = logFile
 		process.Stderr = logFile
@@ -112,6 +117,7 @@ var restartCmd = &cobra.Command{
 		exited := make(chan error, 1)
 		go func() { exited <- process.Wait() }()
 
+		// A process that exits during this grace period failed before becoming a stable server.
 		select {
 		case werr := <-exited:
 			_ = os.Remove(pidPath)
@@ -181,6 +187,7 @@ func stopServer(pid int) error {
 	return forceAndConfirm(pid)
 }
 
+// forceAndConfirm sends the force-stop signal and verifies that the process exits within the timeout.
 func forceAndConfirm(pid int) error {
 	if err := platform.ForceStop(pid); err != nil && platform.ProcessRunning(pid) {
 		return fmt.Errorf("could not stop server with PID %d: %w", pid, err)
@@ -191,7 +198,7 @@ func forceAndConfirm(pid int) error {
 	return nil
 }
 
-// acquireLock uses O_EXCL creation (portable, unlike flock) with stale-holder detection.
+// acquireLock uses exclusive file creation to serialize concurrent restart commands and clears dead-owner locks.
 func acquireLock(path string) (func(), error) {
 	for attempt := 0; attempt < 2; attempt++ {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -213,6 +220,7 @@ func acquireLock(path string) (func(), error) {
 	return nil, fmt.Errorf("could not acquire lock %s", path)
 }
 
+// writePIDAtomic writes to a sibling temporary file before replacing the tracked PID file.
 func writePIDAtomic(path string, pid int) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(strconv.Itoa(pid)), 0600); err != nil {

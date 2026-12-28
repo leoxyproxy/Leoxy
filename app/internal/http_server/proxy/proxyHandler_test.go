@@ -1,3 +1,4 @@
+// This file tests proxy transport retries and upstream URL parsing.
 package proxy
 
 import (
@@ -9,12 +10,15 @@ import (
 	"testing"
 )
 
+// roundTripFunc adapts a function into a fake transport for retry tests.
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
+// RoundTrip delegates requests to the wrapped test function.
 func (roundTrip roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
 	return roundTrip(request)
 }
 
+// TestLoadBalancedTransportDoesNotRetryUnsafeMethods protects non-idempotent requests from replay.
 func TestLoadBalancedTransportDoesNotRetryUnsafeMethods(t *testing.T) {
 	targets := []*url.URL{{Scheme: "http", Host: "one"}, {Scheme: "http", Host: "two"}}
 	attempts := 0
@@ -38,6 +42,7 @@ func TestLoadBalancedTransportDoesNotRetryUnsafeMethods(t *testing.T) {
 	}
 }
 
+// TestLoadBalancedTransportRetriesGet verifies a failed GET is sent to another target.
 func TestLoadBalancedTransportRetriesGet(t *testing.T) {
 	targets := []*url.URL{{Scheme: "http", Host: "one"}, {Scheme: "http", Host: "two"}}
 	attempted := make([]string, 0, 2)
@@ -65,6 +70,7 @@ func TestLoadBalancedTransportRetriesGet(t *testing.T) {
 	}
 }
 
+// TestParseHTTPUpstreamURL accepts absolute HTTP(S) URLs and rejects unsupported or relative values.
 func TestParseHTTPUpstreamURL(t *testing.T) {
 	for _, test := range []struct {
 		value string

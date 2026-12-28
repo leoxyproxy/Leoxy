@@ -1,3 +1,4 @@
+// This file creates the default YAML configuration file and its parent directory.
 package file
 
 import (
@@ -5,6 +6,7 @@ import (
 	"path/filepath"
 )
 
+// defaultConfig is written when the configured YAML file does not yet exist.
 const defaultConfig string = `server:
   host: "127.0.0.1"
   port: "80"
@@ -30,6 +32,8 @@ upstream:
     server_url: "http://localhost:3000"
 `
 
+// CreateConfig creates the config directory and writes the default file only when absent.
+// Existing configuration is preserved while permission tightening is attempted.
 func CreateConfig() (err error) {
 	dir := filepath.Dir(ConfigPath)
 	if err := os.MkdirAll(dir, 0700); err != nil {

@@ -1,3 +1,4 @@
+// This file defines server configuration types and loads, normalizes, and validates them.
 package file
 
 import (
@@ -12,6 +13,7 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Upstream describes one HTTP proxy route or TCP/UDP listener and its backend targets.
 type Upstream struct {
 	Name          string   `mapstructure:"name"`
 	Protocol      string   `mapstructure:"protocol"`
@@ -25,6 +27,7 @@ type Upstream struct {
 	Security      Security `mapstructure:"security"`
 }
 
+// Timeout stores server connection, request, and keep-alive timeout values in seconds.
 type Timeout struct {
 	Connect uint `mapstructure:"connect"`
 	Read    uint `mapstructure:"read"`
@@ -33,6 +36,7 @@ type Timeout struct {
 	Request uint `mapstructure:"request"`
 }
 
+// Watcher configures periodic memory sampling, profiling, and optional webhook delivery.
 type Watcher struct {
 	Status          string `mapstructure:"status"`
 	ProjectName     string `mapstructure:"project_name"`
@@ -43,6 +47,7 @@ type Watcher struct {
 	WebhookURL      string `mapstructure:"webhook_url"`
 }
 
+// Security contains access control, rate limiting, proxy trust, and TLS settings.
 type Security struct {
 	RateLimit         int      `mapstructure:"rate_limit"`
 	RateLimitBurst    int      `mapstructure:"rate_limit_burst"`
@@ -73,10 +78,12 @@ type Security struct {
 	TLSKey            string   `mapstructure:"tls_key"`
 	ClientCA          string   `mapstructure:"client_ca"`
 }
+// Logging contains request paths excluded from access logging.
 type Logging struct {
 	SkipPaths []string `mapstructure:"skip_paths"`
 }
 
+// ServerConfig is the decoded top-level YAML configuration for Leoxy.
 type ServerConfig struct {
 	Server struct {
 		Host     string   `mapstructure:"host"`
@@ -89,12 +96,16 @@ type ServerConfig struct {
 	Watcher  Watcher    `mapstructure:"watcher"`
 }
 
+// Config holds the most recently loaded server configuration.
 var Config *ServerConfig
 
+// ConfigPath selects the YAML file loaded by Load.
 var ConfigPath = "leoxy/leoxy_config.yaml"
 
+// reservedPaths are owned by health, metrics, and administrative endpoints.
 var reservedPaths = []string{"/ping", "/health", "/metrics", "/leoxy"}
 
+// Load reads YAML and environment overrides, applies defaults, and stores the result in Config.
 func Load() (*ServerConfig, error) {
 	viper.SetConfigFile(ConfigPath)
 	viper.SetConfigType("yaml")
@@ -128,6 +139,7 @@ func Load() (*ServerConfig, error) {
 		cfg.Server.Security.RedisConnect = 16
 	}
 
+	// Explicit environment values override the YAML settings below.
 	if value := os.Getenv("PORT"); value != "" {
 		cfg.Server.Port = value
 	}
@@ -175,6 +187,7 @@ func Load() (*ServerConfig, error) {
 	return Config, nil
 }
 
+// NormalizePath trims whitespace and surrounding slashes into a ServeMux-compatible route prefix.
 func NormalizePath(value string) string {
 	prefix := strings.TrimSpace(value)
 	if prefix == "" {
@@ -192,6 +205,8 @@ func NormalizePath(value string) string {
 	return prefix
 }
 
+// Validate checks upstream addresses, route collisions, security values, and TLS dependencies.
+// It accumulates independent problems so startup can report more than one configuration error.
 func Validate(cfg *ServerConfig) error {
 	var errs []error
 	server := cfg.Server.Security
@@ -211,6 +226,7 @@ func Validate(cfg *ServerConfig) error {
 			name = fmt.Sprintf("#%d", i)
 		}
 		protocol := strings.ToLower(strings.TrimSpace(upstream.Protocol))
+		// Stream listeners use host:port targets; HTTP routes use absolute HTTP(S) URLs.
 		switch protocol {
 		case "tcp", "udp":
 			listen := strings.TrimSpace(upstream.Listen)
@@ -271,6 +287,7 @@ func Validate(cfg *ServerConfig) error {
 	return errors.Join(errs...)
 }
 
+// validateStreamTarget requires a non-empty host and a numeric TCP/UDP port in range.
 func validateStreamTarget(target string) error {
 	host, port, err := net.SplitHostPort(target)
 	if err != nil || host == "" {
@@ -283,6 +300,7 @@ func validateStreamTarget(target string) error {
 	return nil
 }
 
+// isReserved reports whether a route would shadow a built-in endpoint or one of its subpaths.
 func isReserved(path string) bool {
 	for _, reserved := range reservedPaths {
 		if path == reserved || strings.HasPrefix(path, reserved+"/") {
@@ -292,6 +310,7 @@ func isReserved(path string) bool {
 	return false
 }
 
+// validateSecurity checks numeric limits, CIDR lists, and the minimum JWT secret length.
 func validateSecurity(scope string, security Security) []error {
 	var errs []error
 	numbers := map[string]int{
@@ -328,6 +347,7 @@ func validateSecurity(scope string, security Security) []error {
 	return errs
 }
 
+// splitSecrets separates comma-delimited environment values and discards empty entries.
 func splitSecrets(value string) []string {
 	parts := strings.Split(value, ",")
 	result := make([]string, 0, len(parts))

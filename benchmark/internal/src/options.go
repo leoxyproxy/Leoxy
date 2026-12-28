@@ -1,3 +1,4 @@
+// This file defines benchmark request options and accepted status handling.
 package benchmark
 
 import (
@@ -10,10 +11,12 @@ import (
 // headerFlags accepts repeatable request header command-line arguments.
 type headerFlags []string
 
+// String joins headers for flag package display and diagnostics.
 func (h *headerFlags) String() string {
 	return strings.Join(*h, ", ")
 }
 
+// Set validates and appends one repeatable Key: Value header argument.
 func (h *headerFlags) Set(value string) error {
 	if !strings.Contains(value, ":") {
 		return fmt.Errorf("header %q must be in Key: Value form", value)
@@ -24,16 +27,20 @@ func (h *headerFlags) Set(value string) error {
 
 // config stores the request options shared by benchmark workers.
 type config struct {
+	// target and method identify the destination and verb used by each worker.
 	target  string
 	method  string
+	// headers and payload are copied into each request; chunked controls body framing.
 	headers []string
 	payload []byte
 	chunked bool
+	// A non-positive limit leaves the run bounded by duration alone.
 	limit   int64
 }
 
 // result collects one worker's status counts, latencies, and response bytes.
 type result struct {
+	// Each worker owns one result and mutates these fields without synchronization until it exits.
 	latencies []time.Duration
 	statuses  map[int]uint64
 	bytes     uint64
@@ -50,6 +57,7 @@ func parseExpect(value string) (map[int]bool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid status %q", part)
 		}
+		// A map makes status acceptance constant-time during result aggregation.
 		expected[code] = true
 	}
 	return expected, nil

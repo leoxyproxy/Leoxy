@@ -1,3 +1,4 @@
+// This file samples process health and coordinates reporting and webhook alerts.
 package watcher
 
 import (
@@ -11,25 +12,29 @@ import (
 	"time"
 )
 
+// Sample holds one snapshot of process memory, runtime activity, and host memory.
+// MemoryBytes is the runtime's total allocated memory after subtracting released heap.
 type Sample struct {
-	At            time.Time
-	MemoryBytes   uint64
-	TotalRAMBytes uint64
-	HeapBytes     uint64
-	Goroutines    uint64
-	CPUSeconds    float64
+	At            time.Time // Time at which the runtime metrics were collected.
+	MemoryBytes   uint64    // Allocated runtime memory after subtracting released heap pages.
+	TotalRAMBytes uint64    // Physical memory installed on the host, when supported.
+	HeapBytes     uint64    // Bytes occupied by live heap objects.
+	Goroutines    uint64    // Number of goroutines currently known to the runtime.
+	CPUSeconds    float64   // Cumulative CPU time reported by the Go runtime.
 }
 
+// Options configures the watch interval, resource threshold, report output, and alerts.
 type Options struct {
-	Project     string
-	LimitMB     int
-	Interval    time.Duration
-	Cooldown    time.Duration
-	HeapProfile bool
-	WebhookURL  string
-	Dir         string
+	Project     string        // Label stored in reports; falls back to the working directory name.
+	LimitMB     int           // Memory threshold in mebibytes; values at or below zero disable monitoring.
+	Interval    time.Duration // Sampling period; non-positive values use the five-second default.
+	Cooldown    time.Duration // Minimum time between alerts; non-positive values use five minutes.
+	HeapProfile bool          // Whether to capture a heap profile for each reported breach.
+	WebhookURL  string        // Optional HTTP(S) destination for reports; only public IPs are allowed.
+	Dir         string        // Report directory; an empty value uses leoxy/log.
 }
 
+// sampleNames lists runtime/metrics values collected by ReadSample in matching order.
 var sampleNames = []string{
 	"/memory/classes/total:bytes",
 	"/memory/classes/heap/released:bytes",
@@ -38,6 +43,7 @@ var sampleNames = []string{
 	"/cpu/classes/total:cpu-seconds",
 }
 
+// uintValue reads an unsigned runtime metric and returns zero for other metric kinds.
 func uintValue(sample metrics.Sample) uint64 {
 	if sample.Value.Kind() != metrics.KindUint64 {
 		return 0
@@ -45,6 +51,7 @@ func uintValue(sample metrics.Sample) uint64 {
 	return sample.Value.Uint64()
 }
 
+// floatValue reads a floating-point runtime metric and returns zero for other kinds.
 func floatValue(sample metrics.Sample) float64 {
 	if sample.Value.Kind() != metrics.KindFloat64 {
 		return 0
@@ -52,6 +59,8 @@ func floatValue(sample metrics.Sample) float64 {
 	return sample.Value.Float64()
 }
 
+// ReadSample collects the configured runtime metrics and the platform's total RAM.
+// The memory value excludes heap pages already returned to the operating system.
 func ReadSample() Sample {
 	samples := make([]metrics.Sample, len(sampleNames))
 	for i, name := range sampleNames {
@@ -76,6 +85,9 @@ func ReadSample() Sample {
 	}
 }
 
+// Start launches the periodic resource monitor and returns without blocking.
+// Monitoring is disabled when the limit is non-positive or the report directory
+// cannot be prepared; done stops the sampling goroutine.
 func Start(options Options, onSample func(Sample), done <-chan struct{}) {
 	if options.LimitMB <= 0 {
 		return
@@ -123,9 +135,11 @@ func Start(options Options, onSample func(Sample), done <-chan struct{}) {
 				return
 			}
 			log.Printf("resource limit exceeded: project=%s memory_mb=%d limit_mb=%d cpu_seconds=%.2f", project, sample.MemoryBytes>>20, options.LimitMB, sample.CPUSeconds)
+			// Persist the report even when alert delivery is disabled or unavailable.
 			if webhook == "" {
 				return
 			}
+			// Send alerts asynchronously so a slow webhook cannot stall sampling.
 			go func() {
 				if err := Notify(client, webhook, report); err != nil {
 					log.Printf("memory webhook failed: %v", err)
@@ -154,6 +168,7 @@ func Start(options Options, onSample func(Sample), done <-chan struct{}) {
 	log.Printf("memory monitor started: project=%s limit_mb=%d interval=%s cooldown=%s", project, options.LimitMB, options.Interval, options.Cooldown)
 }
 
+// validWebhook accepts only absolute HTTP(S) URLs with a host and drops malformed values.
 func validWebhook(value string) string {
 	value = strings.TrimSpace(value)
 	if value == "" {

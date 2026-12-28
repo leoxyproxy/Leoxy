@@ -1,3 +1,4 @@
+// This file calculates latency percentiles and formats response histograms.
 package benchmark
 
 import (
@@ -9,6 +10,7 @@ import (
 
 // percentile returns the nearest-rank latency for the requested percentage.
 func percentile(values []time.Duration, p float64) time.Duration {
+	// The caller sorts values; clamp endpoints to keep 0% and 100% requests in range.
 	index := int(math.Ceil(float64(len(values))*p/100)) - 1
 	if index < 0 {
 		index = 0
@@ -19,6 +21,7 @@ func percentile(values []time.Duration, p float64) time.Duration {
 	return values[index]
 }
 
+// latencyHistogram groups sorted measurements into fixed-width buckets across their observed range.
 func latencyHistogram(values []time.Duration) []latencyHistogramPoint {
 	const buckets = 11
 	if len(values) == 0 {
@@ -38,6 +41,7 @@ func latencyHistogram(values []time.Duration) []latencyHistogramPoint {
 		}
 		counts[index]++
 	}
+	// Label each bucket with an evenly spaced point from the minimum to maximum latency.
 	histogram := make([]latencyHistogramPoint, buckets)
 	for i, count := range counts {
 		label := min
@@ -49,10 +53,12 @@ func latencyHistogram(values []time.Duration) []latencyHistogramPoint {
 	return histogram
 }
 
+// printLatencyHistogram builds and writes the textual histogram for the supplied measurements.
 func printLatencyHistogram(values []time.Duration) {
 	printHistogram(latencyHistogram(values))
 }
 
+// printHistogram writes a precomputed histogram and does nothing when it has no buckets.
 func printHistogram(histogram []latencyHistogramPoint) {
 	if len(histogram) == 0 {
 		return
@@ -60,6 +66,7 @@ func printHistogram(histogram []latencyHistogramPoint) {
 	fmt.Print(formatLatencyHistogram(histogram))
 }
 
+// formatLatencyHistogram scales bars relative to the largest bucket and returns aligned text.
 func formatLatencyHistogram(histogram []latencyHistogramPoint) string {
 	maxCount := 0
 	for _, point := range histogram {

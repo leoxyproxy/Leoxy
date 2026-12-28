@@ -1,3 +1,4 @@
+// This file prepares and saves the benchmark's JSON and Markdown reports.
 package benchmark
 
 import (
@@ -10,6 +11,7 @@ import (
 	"time"
 )
 
+// runReport contains the persisted benchmark summary and optional latency/profile details.
 type runReport struct {
 	StartedAt           time.Time               `json:"started_at"`
 	Target              string                  `json:"target"`
@@ -30,6 +32,7 @@ type runReport struct {
 	HeapProfile         string                  `json:"heap_profile,omitempty"`
 }
 
+// latencyReport stores the principal latency percentiles in nanoseconds.
 type latencyReport struct {
 	P50 time.Duration `json:"p50_ns"`
 	P95 time.Duration `json:"p95_ns"`
@@ -37,22 +40,26 @@ type latencyReport struct {
 	Max time.Duration `json:"max_ns"`
 }
 
+// latencyPoint pairs one requested percentile with its measured duration.
 type latencyPoint struct {
 	Percentile float64       `json:"percentile"`
 	Latency    time.Duration `json:"latency_ns"`
 }
 
+// latencyHistogramPoint stores the bucket label and number of samples in that bucket.
 type latencyHistogramPoint struct {
 	Latency time.Duration
 	Count   int
 }
 
+// memoryReport records memory allocations made by the benchmark client process.
 type memoryReport struct {
 	HeapInUseBytes      uint64 `json:"heap_in_use_bytes"`
 	TotalAllocatedBytes uint64 `json:"total_allocated_bytes"`
 	MallocAllocations   uint64 `json:"malloc_allocations"`
 }
 
+// reportTarget redacts credentials and query values from parseable URLs; unparseable targets are returned unchanged and may retain them.
 func reportTarget(target string) string {
 	parsed, err := url.Parse(target)
 	if err != nil {
@@ -69,6 +76,7 @@ func reportTarget(target string) string {
 	return parsed.String()
 }
 
+// saveRunReport writes timestamped JSON and Markdown summaries under docs/bench.
 func saveRunReport(report runReport) error {
 	if err := os.MkdirAll("docs/bench", 0755); err != nil {
 		return err
@@ -99,6 +107,7 @@ func latencyChart(l *latencyReport) string {
 		"```\n", top, ms(l.P50), ms(l.P95), ms(l.P99))
 }
 
+// formatRunReport renders a readable Markdown summary with sorted statuses and optional latency details.
 func formatRunReport(report runReport) string {
 	text := fmt.Sprintf("# Benchmark result\n\n- Started: %s\n- Target: %s %s\n- Duration: %s\n- Concurrency: %d\n- Request limit: %d\n- Total requests: %d\n- Accepted: %d\n- Rejected: %d\n- Throughput: %.2f req/s\n- Response throughput: %.2f MB/s\n\n## Status codes\n\n", report.StartedAt.Format(time.RFC3339), report.Method, report.Target, report.Duration.Round(time.Millisecond), report.Concurrency, report.RequestLimit, report.TotalRequests, report.Accepted, report.Rejected, report.RequestsPerSecond, report.ResponseMBPerSecond)
 	codes := make([]int, 0, len(report.StatusCodes))

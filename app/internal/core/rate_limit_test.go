@@ -1,3 +1,4 @@
+// This file tests rate limit isolation and behavior across HTTP routes.
 package core
 
 import (
@@ -10,6 +11,7 @@ import (
 	"github.com/elrefai99/Leoxy/app/internal/file"
 )
 
+// TestHTTPRouteRateLimitIsolation verifies that route-specific policies retain independent burst limits.
 func TestHTTPRouteRateLimitIsolation(t *testing.T) {
 	frontend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	defer frontend.Close()
@@ -44,6 +46,7 @@ func TestHTTPRouteRateLimitIsolation(t *testing.T) {
 	}
 }
 
+// TestHTTPRoutePoliciesDoNotConsumeOtherRouteBuckets checks route and client buckets stay separate.
 func TestHTTPRoutePoliciesDoNotConsumeOtherRouteBuckets(t *testing.T) {
 	frontend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	defer frontend.Close()
@@ -77,6 +80,7 @@ func TestHTTPRoutePoliciesDoNotConsumeOtherRouteBuckets(t *testing.T) {
 	}
 }
 
+// TestHTTPGlobalRateLimitAppliesOnceAcrossRoutes confirms one global bucket counts requests to every route.
 func TestHTTPGlobalRateLimitAppliesOnceAcrossRoutes(t *testing.T) {
 	frontend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	defer frontend.Close()
@@ -100,6 +104,7 @@ func TestHTTPGlobalRateLimitAppliesOnceAcrossRoutes(t *testing.T) {
 	}
 }
 
+// TestHTTPHealthLiveBypassesGlobalRateLimit keeps the liveness endpoint available after the global bucket is spent.
 func TestHTTPHealthLiveBypassesGlobalRateLimit(t *testing.T) {
 	frontend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	defer frontend.Close()
@@ -118,6 +123,7 @@ func TestHTTPHealthLiveBypassesGlobalRateLimit(t *testing.T) {
 	}
 }
 
+// TestConcurrentHTTPFrontendAndAPIRequests checks simultaneous traffic across routes remains successful.
 func TestConcurrentHTTPFrontendAndAPIRequests(t *testing.T) {
 	frontend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	defer frontend.Close()
@@ -159,6 +165,7 @@ func TestConcurrentHTTPFrontendAndAPIRequests(t *testing.T) {
 	}
 }
 
+// requestStatus serves one synthetic request with a chosen remote address and returns its status code.
 func requestStatus(handler http.Handler, path, remote string) int {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
 	request.RemoteAddr = remote
