@@ -1,3 +1,4 @@
+// This file benchmarks request handling with isolated rate limit policies.
 package core
 
 import (
@@ -9,10 +10,12 @@ import (
 	securitymiddleware "github.com/elrefai99/Leoxy/app/internal/security"
 )
 
+// benchmarkResponseWriter discards response output while satisfying http.ResponseWriter.
 type benchmarkResponseWriter struct {
 	header http.Header
 }
 
+// Header returns a lazily allocated header map for the benchmark response.
 func (w *benchmarkResponseWriter) Header() http.Header {
 	if w.header == nil {
 		w.header = make(http.Header)
@@ -20,9 +23,13 @@ func (w *benchmarkResponseWriter) Header() http.Header {
 	return w.header
 }
 
+// Write discards the body because this benchmark measures middleware overhead only.
 func (*benchmarkResponseWriter) Write([]byte) (int, error) { return 0, nil }
-func (*benchmarkResponseWriter) WriteHeader(int)           {}
 
+// WriteHeader discards the status code for the same middleware-only benchmark.
+func (*benchmarkResponseWriter) WriteHeader(int) {}
+
+// BenchmarkRateLimitIsolation compares shared global limiting with route and global middleware layers.
 func BenchmarkRateLimitIsolation(b *testing.B) {
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.RemoteAddr = "192.0.2.1:1000"
@@ -50,6 +57,7 @@ func BenchmarkRateLimitIsolation(b *testing.B) {
 	})
 }
 
+// securityForBenchmark builds a global policy with enough capacity to avoid throttling benchmark traffic.
 func securityForBenchmark(rate int) file.Security {
 	return file.Security{GlobalRateLimit: rate, GlobalRateBurst: rate}
 }

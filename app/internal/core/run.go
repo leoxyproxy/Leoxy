@@ -1,3 +1,4 @@
+// This file configures and starts the HTTP, TCP, and UDP proxy servers.
 package core
 
 import (
@@ -30,10 +31,14 @@ import (
 	"github.com/elrefai99/Leoxy/app/internal/watcher"
 )
 
+// once prevents repeated Run calls from recreating the default configuration.
 var once sync.Once
 
+// Run loads and validates configuration, registers proxy routes, and serves requests.
+// It also coordinates stream listeners and shuts them down when the HTTP server exits.
 func Run() {
 	once.Do(func() {
+		// Create the default file at most once even if Run is invoked repeatedly in-process.
 		if err := file.CreateConfig(); err != nil {
 			log.Fatal(err)
 		}
@@ -71,6 +76,7 @@ func Run() {
 	mux.Handle("/metrics", securitymiddleware.InternalOnly(internalCIDRs, http.HandlerFunc(metrics.Handler)))
 
 	if os.Getenv("LEOXY_PPROF") == "true" {
+		// Profiling endpoints are registered only when explicitly enabled and remain internal-only.
 		registerPprof(mux, internalCIDRs)
 	}
 
@@ -84,6 +90,7 @@ func Run() {
 
 	done := make(chan struct{})
 	if cfg.Watcher.Status == "on" {
+		// Feed watcher memory samples into the same metrics endpoint used by HTTP handlers.
 		watcher.Start(watcher.Options{
 			Project:     cfg.Watcher.ProjectName,
 			LimitMB:     cfg.Watcher.MemoryLimitMB,
@@ -106,6 +113,7 @@ func Run() {
 	for _, resource := range cfg.Upstream {
 		protocol := strings.ToLower(strings.TrimSpace(resource.Protocol))
 		if protocol == "tcp" || protocol == "udp" {
+			// Stream routes use their own listener and policy; they do not enter the HTTP mux.
 			policy, err := shared.NewStreamPolicy(resource.Security.AllowCIDRs, resource.Security.DenyCIDRs, resource.Security.MaxConnsPerIP)
 			if err != nil {
 				log.Fatalf("invalid stream policy for %q: %v", resource.Name, err)
@@ -121,10 +129,12 @@ func Run() {
 			}
 			continue
 		}
+		// HTTP target groups are retained for readiness checks after their routes are registered.
 		healthTargets = append(healthTargets, registerHTTP(mux, sec, resource, trustedProxyCIDRs))
 	}
 	mux.Handle("/health/ready", securitymiddleware.InternalOnly(internalCIDRs, health.Readiness(healthTargets)))
 
+	// Apply global access control around the mux after endpoint-specific middleware is registered.
 	protected, err := securitymiddleware.AccessControlWithJWT(
 		sec.AllowCIDRs,
 		sec.DenyCIDRs,
@@ -152,6 +162,7 @@ func Run() {
 		_, pattern := mux.Handler(r)
 		return pattern
 	}), trustedProxyCIDRs, cfg.Server.Logging.SkipPaths)
+	// Logger closes after the listener exits so buffered access records are flushed.
 	defer func() {
 		if err := common.CloseRequestLogger(requestLogger); err != nil {
 			log.Printf("close request logger: %v", err)
@@ -181,6 +192,7 @@ func Run() {
 
 	select {
 	case err := <-serverErrors:
+		// Stop background stream listeners when the HTTP server exits.
 		stop()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server stopped: %v", err)
@@ -196,6 +208,7 @@ func Run() {
 	streams.Wait()
 }
 
+// registerPprof mounts the standard runtime profiling handlers behind the internal CIDR check.
 func registerPprof(mux *http.ServeMux, internalCIDRs []*net.IPNet) {
 	mux.Handle("/debug/pprof/", securitymiddleware.InternalOnly(internalCIDRs, http.HandlerFunc(pprof.Index)))
 	mux.Handle("/debug/pprof/profile", securitymiddleware.InternalOnly(internalCIDRs, http.HandlerFunc(pprof.Profile)))
@@ -203,6 +216,8 @@ func registerPprof(mux *http.ServeMux, internalCIDRs []*net.IPNet) {
 	mux.Handle("/debug/pprof/trace", securitymiddleware.InternalOnly(internalCIDRs, http.HandlerFunc(pprof.Trace)))
 }
 
+// configureRuntimeProfiling applies optional mutex and blocking profiler rates from the environment.
+// Invalid or negative values fail startup instead of silently disabling profiling.
 func configureRuntimeProfiling() error {
 	if value := os.Getenv("LEOXY_MUTEX_PROFILE_FRACTION"); value != "" {
 		fraction, err := strconv.Atoi(value)
@@ -221,6 +236,7 @@ func configureRuntimeProfiling() error {
 	return nil
 }
 
+// newHTTPRoot applies global rate limiting while allowing liveness checks through during overload.
 func newHTTPRoot(mux, protected http.Handler, security file.Security) http.Handler {
 	limited := securitymiddleware.RedisTokenBucketRateLimitWithTLS(
 		security.RedisConnect,
@@ -235,6 +251,7 @@ func newHTTPRoot(mux, protected http.Handler, security file.Security) http.Handl
 		protected,
 	)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Keep liveness checks available during overload so they can report process health.
 		if r.URL.Path == "/ping" || r.URL.Path == "/health/live" {
 			mux.ServeHTTP(w, r)
 			return
@@ -243,6 +260,7 @@ func newHTTPRoot(mux, protected http.Handler, security file.Security) http.Handl
 	})
 }
 
+// listenAddress joins host and port while preserving an already combined address.
 func listenAddress(host, port string) string {
 	port = strings.TrimSpace(port)
 	if port == "" {
@@ -254,6 +272,7 @@ func listenAddress(host, port string) string {
 	return net.JoinHostPort(strings.TrimSpace(host), port)
 }
 
+// buildTLS returns nil when TLS is not configured, otherwise it prepares TLS and optional client verification.
 func buildTLS(sec file.Security) (*tls.Config, error) {
 	if sec.TLSCert == "" || sec.TLSKey == "" {
 		return nil, nil
@@ -271,12 +290,14 @@ func buildTLS(sec file.Security) (*tls.Config, error) {
 		config.ClientCAs = pool
 		config.ClientAuth = tls.VerifyClientCertIfGiven
 		if sec.RequireMTLS {
+			// Required mTLS rejects connections that omit a valid client certificate.
 			config.ClientAuth = tls.RequireAndVerifyClientCert
 		}
 	}
 	return config, nil
 }
 
+// startTCP binds one TCP listener and runs its proxy loop until the shared stop channel closes.
 func startTCP(streams *sync.WaitGroup, resource file.Upstream, policy *shared.StreamPolicy, done <-chan struct{}) error {
 	listener, err := net.Listen("tcp", strings.TrimSpace(resource.Listen))
 	if err != nil {
@@ -294,6 +315,7 @@ func startTCP(streams *sync.WaitGroup, resource file.Upstream, policy *shared.St
 	return nil
 }
 
+// startUDP binds one UDP socket and runs its session-based proxy loop until shutdown.
 func startUDP(streams *sync.WaitGroup, resource file.Upstream, policy *shared.StreamPolicy, done <-chan struct{}) error {
 	addr, err := net.ResolveUDPAddr("udp", strings.TrimSpace(resource.Listen))
 	if err != nil {
@@ -315,6 +337,8 @@ func startUDP(streams *sync.WaitGroup, resource file.Upstream, policy *shared.St
 	return nil
 }
 
+// registerHTTP validates upstream targets, composes route security, and mounts the resulting handler.
+// It returns valid targets for readiness checks; an empty group is returned when no target is usable.
 func registerHTTP(mux *http.ServeMux, global file.Security, resource file.Upstream, defaultTrusted []*net.IPNet) []*url.URL {
 	serverURLs := resource.Servers
 	if len(serverURLs) == 0 && resource.ServerURL != "" {
@@ -335,6 +359,7 @@ func registerHTTP(mux *http.ServeMux, global file.Security, resource file.Upstre
 		return nil
 	}
 
+	// Route-specific trusted proxy ranges override the server-wide defaults.
 	prefix := file.NormalizePath(resource.Path)
 	security := resource.Security
 	trustedValues := global.TrustedProxyCIDRs
@@ -353,6 +378,7 @@ func registerHTTP(mux *http.ServeMux, global file.Security, resource file.Upstre
 	if security.MaxBody <= 0 {
 		security.MaxBody = global.MaxBody
 	}
+	// Body limiting runs inside access control and before proxying, so oversized requests never reach upstreams.
 	var handler = proxy.ExtendStreaming(proxy.LoadBalancedProxyHandler(prefix, targets, resource.IP, trusted))
 	handler = securitymiddleware.Body(security.MaxBody, handler)
 	secured, err := securitymiddleware.AccessControlWithJWT(
@@ -372,6 +398,7 @@ func registerHTTP(mux *http.ServeMux, global file.Security, resource file.Upstre
 		log.Fatalf("invalid security configuration for %q: %v", resource.Name, err)
 	}
 	rateLimit, rateLimitBurst := security.RateLimit, security.RateLimitBurst
+	// The root route keeps its configured limits; other routes inherit global limits when unset.
 	if prefix != "/" && rateLimit <= 0 {
 		rateLimit, rateLimitBurst = global.RateLimit, global.RateLimitBurst
 	}
@@ -390,6 +417,7 @@ func registerHTTP(mux *http.ServeMux, global file.Security, resource file.Upstre
 	if prefix == "/" {
 		mux.Handle("/", handler)
 	} else {
+		// Register both exact-prefix and subtree patterns so requests with and without a trailing slash work.
 		mux.Handle(prefix, handler)
 		mux.Handle(prefix+"/", handler)
 	}

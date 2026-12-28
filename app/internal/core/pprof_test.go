@@ -1,3 +1,4 @@
+// This file tests access restrictions for the runtime profiling endpoint.
 package core
 
 import (
@@ -6,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestRegisterPprofRestrictsRemoteClients checks that only loopback reaches profiling handlers by default.
 func TestRegisterPprofRestrictsRemoteClients(t *testing.T) {
 	mux := http.NewServeMux()
 	registerPprof(mux, nil)
