@@ -33,7 +33,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 
 # Use a small Debian runtime image without the Go toolchain.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 # Add release and source metadata to the resulting image.
 ARG LEOXY_VERSION=1.16.1
