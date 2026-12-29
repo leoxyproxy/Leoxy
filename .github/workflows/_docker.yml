@@ -1,4 +1,4 @@
-name: Docker alpine
+name: Docker Linux
 
 on:
      workflow_call:
@@ -9,7 +9,7 @@ env:
      DOCKER_ACCESS_TOKEN: ${{ secrets.DOCKER_ACCESS_TOKEN }}
 
 jobs:
-     image-alpine:
+     image-linux:
           runs-on: ubuntu-latest
 
           steps:
@@ -26,9 +26,12 @@ jobs:
                       file: ./docker/alpine/Dockerfile
                       push: false
                       load: true
+                      tags: leoxy:linux-ci
                       cache-from: type=gha
                       cache-to: type=gha,mode=max
-               - name: Build Image Alpine summary
+               - name: Smoke test Linux image
+                 run: bash docker/stable/docker.sh leoxy:linux-ci
+               - name: Build Image Linux summary
                  run: |
                       echo "# . 🦐 elrefai99 projects ." >> $GITHUB_STEP_SUMMARY
                       echo "## 🐳 Docker Image Build Summary" >> $GITHUB_STEP_SUMMARY

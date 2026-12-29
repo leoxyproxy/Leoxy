@@ -2,8 +2,8 @@
 # Enable modern Dockerfile features.
 # Choose the Go toolchain version.
 ARG GO_VERSION=1.27.5
-# Use Debian Bookworm as the CI build environment.
-FROM golang:${GO_VERSION}-bookworm
+# Use Debian Trixie as the CI build environment.
+FROM golang:${GO_VERSION}-trixie
 
 # Disable interactive package prompts and embedded VCS metadata.
 ENV DEBIAN_FRONTEND=noninteractive GOFLAGS=-buildvcs=false

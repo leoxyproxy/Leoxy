@@ -2,7 +2,7 @@
 ARG GO_VERSION=1.27.5
 
 # Compile Leoxy in a dedicated builder stage.
-FROM golang:${GO_VERSION}-bookworm AS builder
+FROM golang:${GO_VERSION}-trixie AS builder
 
 # Set the module workspace.
 WORKDIR /app/app
@@ -21,7 +21,7 @@ WORKDIR /app/app
 RUN GOWORK=off CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/leoxy ./cli
 
 # Use a small Debian runtime image instead of the full Go toolchain image.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 # Listen on all container interfaces and use HTTP port 80 by default.
 ENV LEOXY_HOST=0.0.0.0 PORT=80

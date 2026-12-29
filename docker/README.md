@@ -2,18 +2,20 @@
 
 This directory contains Dockerfiles for the Leoxy Linux, Windows, and build-helper images.
 
-## Alpine Linux
+## Linux
+
+The Linux image uses Debian Trixie and runs as an unprivileged user.
 
 Build from the repository root:
 
 ```sh
-docker build -f docker/alpine/Dockerfile -t leoxy:alpine .
+docker build -f docker/alpine/Dockerfile -t leoxy:linux .
 ```
 
 The image listens on port `80`. Run it with your Leoxy configuration mounted:
 
 ```sh
-docker run --rm --cap-add=NET_BIND_SERVICE -p 80:80 -v "${PWD}/leoxy:/app/leoxy" leoxy:alpine
+docker run --rm --cap-add=NET_BIND_SERVICE -p 80:80 -v "${PWD}/leoxy:/app/leoxy" leoxy:linux
 ```
 
 ## Windows
@@ -36,7 +38,7 @@ docker build -f docker/stable/Dockerfile -t leoxy:stable .
 
 ## Build helper
 
-`build/Dockerfile` provides a Go build environment with its entrypoint script. It is intended for development and CI.
+`docker/build/Dockerfile` provides a Go build environment with its entrypoint script. It is intended for development and CI.
 
 ## Configuration
 

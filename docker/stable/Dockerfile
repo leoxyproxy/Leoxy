@@ -4,7 +4,7 @@
 ARG GO_VERSION=1.27.5
 
 # Build on the host platform and cross-compile for the target platform.
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS builder
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-trixie AS builder
 
 # Accept the target platform and application version from BuildKit.
 ARG TARGETOS
