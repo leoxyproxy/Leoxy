@@ -1,6 +1,6 @@
 <div align="center">
 
-<img  src="./docs/_static/leoxy.png" width="800"  alt="Leoxy logo"  style="border-radius: 20%;"/>
+<img  src="./docs/_static/leoxy.png" width="150"  alt="Leoxy logo"  style="border-radius: 20%;"/>
 
   <p><strong>A lightweight, on-demand proxy for small projects and development environments.</strong></p>
 
