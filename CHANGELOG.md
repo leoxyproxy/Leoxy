@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+# [1.16.2] - 2027-01-01
 
 ### Changed
 - reuse TCP (32 KB) and UDP (65535 B) relay buffers via `sync.Pool`

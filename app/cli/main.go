@@ -11,7 +11,7 @@ import (
 )
 
 // version is embedded into the CLI at build time.
-var version = "v1.16.1"
+var version = "v1.16.2"
 
 // configFile and dataDir hold the persistent flags shared by all CLI commands.
 var configFile, dataDir string

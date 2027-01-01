@@ -4,12 +4,12 @@
 ARG GO_VERSION=1.27.5
 
 # Build on the host platform and cross-compile for the target platform.
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS builder
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-trixie AS builder
 
 # Accept the target platform and application version from BuildKit.
 ARG TARGETOS
 ARG TARGETARCH
-ARG LEOXY_VERSION=1.16.1
+ARG LEOXY_VERSION=1.16.2
 # Disable CGO and workspace mode for a portable static build.
 ENV CGO_ENABLED=0 GOWORK=off
 
@@ -33,10 +33,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 
 # Use a small Debian runtime image without the Go toolchain.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 # Add release and source metadata to the resulting image.
-ARG LEOXY_VERSION=1.16.1
+ARG LEOXY_VERSION=1.16.2
 ARG VCS_REF=unknown
 ARG BUILD_DATE=unknown
 

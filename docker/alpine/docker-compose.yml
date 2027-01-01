@@ -1,6 +1,6 @@
 # Define the application containers.
 services:
-# Run the Alpine-based Leoxy image.
+# Run the Linux Leoxy image.
   leoxy:
     # Build the image from the repository root.
     build:
@@ -9,6 +9,7 @@ services:
 
     # Use the published image name and tag.
     image: ghcr.io/mohamed0699/leoxy:latest
+    user: "10001:10001"
     # Restart after failures or host restarts.
     restart: unless-stopped
     # Run a small init process to reap child processes.
@@ -20,7 +21,7 @@ services:
 
     # Configure the HTTP listener.
     environment:
-      PORT: 80
+      PORT: "80"
       LEOXY_HOST: 0.0.0.0
 
     # Mount configuration and persistent log storage.
@@ -45,12 +46,8 @@ services:
     # Check that the local liveness endpoint responds successfully.
     healthcheck:
       test:
-        - CMD
-        - wget
-        - -q
-        - -O
-        - /dev/null
-        - http://127.0.0.1:80/health/live
+        - CMD-SHELL
+        - wget -q -O /dev/null "http://127.0.0.1:$${PORT:-80}/health/live" || exit 1
       interval: 30s
       timeout: 3s
       start_period: 10s
