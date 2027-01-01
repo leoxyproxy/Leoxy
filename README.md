@@ -7,7 +7,7 @@
   <p>LX-2 routes HTTP, WebSocket, GraphQL, TCP, and UDP traffic to configurable upstream servers.</p>
 
   <p>
-    <a href="https://github.com/LX-2v/Leoxy/releases"><img src="https://img.shields.io/badge/release-v1.16.1-blue" alt="Release v1.16.1" /></a>
+    <a href="https://github.com/LX-2v/Leoxy/releases"><img src="https://img.shields.io/badge/release-v1.16.2-blue" alt="Release v1.16.2" /></a>
     <a href="./LICENSE-APACHE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License Apache 2.0" /></a>
     <a href="./LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License MIT" /></a>
     <a href="https://github.com/LX-2v/Leoxy/actions/workflows/ci.yml"><img src="https://github.com/LX-2v/Leoxy/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
